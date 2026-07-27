@@ -97,7 +97,9 @@
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:text="@string/this_week"
+                android:textStyle="bold"
+                android:letterSpacing="0.10"
+                android:text="@string/last_7_days"
                 android:textColor="@color/dim"
                 android:textSize="10sp" />
 
@@ -105,8 +107,11 @@
                 android:id="@+id/tvTotals"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:maxLines="1"
                 android:ellipsize="end"
+                android:textStyle="bold"
+                android:letterSpacing="0.06"
                 android:textColor="@color/dim"
                 android:textSize="10sp" />
 
