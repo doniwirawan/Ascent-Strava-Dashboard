@@ -231,3 +231,5 @@
   .wrap-stage { height: auto; width: 100%; max-width: 100vw; border-radius: 0; }
   .wrap-side { width: auto; padding: 16px; }
 }
+.wrap-accent { display: flex; gap: 8px; align-items: center; }
+.wrap-accent input[type=color] { width: 44px; height: 36px; border: 1.5px solid rgba(255,255,255,.35); border-radius: 10px; background: none; padding: 2px; cursor: pointer; }
