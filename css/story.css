@@ -233,3 +233,14 @@
 }
 .wrap-accent { display: flex; gap: 8px; align-items: center; }
 .wrap-accent input[type=color] { width: 44px; height: 36px; border: 1.5px solid rgba(255,255,255,.35); border-radius: 10px; background: none; padding: 2px; cursor: pointer; }
+
+/* Graphs template controls (story-ui.js _graphsPanel) */
+.graphs-panel { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; padding: 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; }
+.gp-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gp-chip { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); }
+.gp-chip.gp-off { opacity: .45; }
+.gp-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.gp-seg button { background: var(--surface); color: inherit; border: 0; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.gp-seg button.on { background: var(--orange); color: #fff; }
+.gp-sel { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.gp-sel select { background: var(--surface); color: inherit; border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px; font-size: 12px; }

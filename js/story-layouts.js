@@ -433,11 +433,11 @@ function drawLayout(canvas, act, selected, sc, layout) {
   // down so its top margin P lands on SAFE_T (9.6%), with H shortened by the
   // same amount so its bottom margin still ends at ~96%; fills that start at
   // the top edge are stretched back up over the strip the move uncovers.
-  const GRID = ['gauge', 'chrono', 'record', 'pixel', 'heart', 'cadence', 'speed', 'slope', 'drift', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'];
+  const GRID = ['gauge', 'chrono', 'record', 'pixel', 'graphs', 'heart', 'cadence', 'speed', 'slope', 'drift', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'];
   const DY = layout === 'custom' || GRID.includes(layout) ? 0 : SAFE_T - P;
   // Hide Top: a chart template keeps only its bottom part (chart, stats, foot)
   // and leaves the rest of the card to the photo
-  const TOP_CUT = hideTop && GRID.includes(layout) ? Math.round(H * ({ gauge: 0.5, chrono: 0.47, record: 0.55, pixel: 0.56 }[layout] || 0)) || CH_T - Math.round(70 * S) : 0;   // taller graphics reach higher
+  const TOP_CUT = hideTop && GRID.includes(layout) && layout !== 'graphs' ? Math.round(H * ({ gauge: 0.5, chrono: 0.47, record: 0.55, pixel: 0.56 }[layout] || 0)) || CH_T - Math.round(70 * S) : 0;   // taller graphics reach higher
   if (TOP_CUT) { if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.beginPath(); ctx.rect(0, TOP_CUT, W, H - TOP_CUT); ctx.clip(); }
   if (DY) { ctx.save(); ctx.translate(0, DY); H -= DY;
@@ -3547,6 +3547,76 @@ function drawLayout(canvas, act, selected, sc, layout) {
         ctx.fillStyle = sc.muted; ctx.textAlign = 'center'; ctx.fillText('1st half', P + (W / 2 - P) / 2, CH_B + Math.round(28 * S)); ctx.fillText('2nd half', W / 2 + (W / 2 - P) / 2, CH_B + Math.round(28 * S));
       } else bandNote(!act.device_watts ? 'Needs power and heart rate' : 'Loading power and heart rate…');
       rewindStats(ST_Y);
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* GRAPHS: the ride's streams, the ones ticked in the Graphs panel, as
+       stacked rows or one combined chart over time or distance. Above and
+       below each hold the title, the avg / max legend, the stats or nothing.
+       Hide Top drops the top block and keeps the graphs to the bottom half. */
+    case 'graphs': {
+      if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+      const tm = streamOf('time'), ds = streamOf('distance'), byDist = graphOpts.axis === 'distance' && !!ds, xs = byDist ? ds : tm;
+      const mean = (d, pos) => { let a = 0, k = 0; d.forEach(v => { if (v != null && (!pos || v > 0)) { a += v; k++; } }); return k ? a / k : 0; };
+      const series = GRAPH_SERIES.filter(g => graphOpts.on.includes(g.k)).map(g => {
+        const raw = streamOf(g.k); if (!raw || !raw.some(v => v)) return null;
+        const plot = g.k === 'watts' && streamOf('watts_smooth') || raw;
+        const conv = g.k === 'velocity_smooth' ? v => v * (useImperial ? 2.23694 : 3.6) : g.k === 'altitude' ? elevVal : v => v;
+        const unit = g.k === 'velocity_smooth' ? speedUnit() : g.k === 'altitude' ? elevUnit() : { heartrate: 'bpm', cadence: 'rpm', watts: 'W', temp: '°C' }[g.k];
+        const avg = g.k === 'velocity_smooth' && act.average_speed ? act.average_speed : g.k === 'watts' && act.average_watts ? act.average_watts : mean(raw, g.k === 'heartrate' || g.k === 'cadence' || g.k === 'velocity_smooth');
+        const fmt = v => g.k === 'velocity_smooth' ? conv(v).toFixed(1) : Math.round(conv(v)).toLocaleString();
+        return { ...g, plot, conv, unit, avg: fmt(avg), max: fmt(Math.max(...raw.filter(v => v != null))), col: customAccent && graphOpts.on.length === 1 ? sc.accent : g.col };
+      }).filter(Boolean);
+      // the avg / max legend, wrapped to the width; returns its height
+      const LH = Math.round(46 * S);
+      const legend = (y0, draw) => { let x = P, row = 0;
+        series.forEach(g => { const parts = [[g.name + ' ', F(22, 700), g.col], [g.avg, F(25, 800), sc.text], [' / ' + g.max + ' ' + g.unit, F(22, 500), sc.muted]];
+          const w = parts.reduce((a, [t, f]) => { ctx.font = f; return a + ctx.measureText(t).width; }, 0) + Math.round(30 * S);
+          if (x > P && x + w > W - P) { x = P; row++; }
+          if (draw) { let px = x; ctx.textAlign = 'left'; parts.forEach(([t, f, c2]) => { ctx.font = f; ctx.fillStyle = c2; ctx.fillText(t, px, y0 + row * LH + LH * 0.7); px += ctx.measureText(t).width; }); }
+          x += w; });
+        return series.length ? (row + 1) * LH : 0; };
+      const top = hideTop ? 'none' : graphOpts.top, below = graphOpts.bottom;
+      let y = SAFE_T;
+      if (top === 'both' || top === 'title') y = headBlock(SAFE_T, sc.text, sc.muted, true) + Math.round(40 * S);
+      if (top === 'both' || top === 'avg') { legend(y, true); y += legend(y, false); }
+      const cTop = top === 'none' ? Math.round(H * 0.45) : y + Math.round(40 * S);
+      let cBot = ST_Y - Math.round(30 * S), legTop = 0;
+      if (below === 'stats') cBot = ST_Y - Math.round(130 * S);
+      if (below === 'avg') { legTop = ST_Y + Math.round(14 * S) - legend(0, false); cBot = legTop - Math.round(60 * S); }
+      if (series.length && xs && cBot - cTop > 40 * S) {
+        // bucket every stream into columns along the chosen axis, carry gaps, smooth
+        const cols = 180, xEnd = xs[xs.length - 1] || 1, X = c => P + c / (cols - 1) * (W - P * 2);
+        series.forEach(g => { const sum = new Array(cols).fill(0), cnt = new Array(cols).fill(0);
+          g.plot.forEach((v, i) => { if (v == null || xs[i] == null) return; const c = Math.min(cols - 1, Math.floor(xs[i] / xEnd * (cols - 1))); sum[c] += v; cnt[c]++; });
+          let last = null; const v = sum.map((a, c) => cnt[c] ? (last = a / cnt[c]) : last);
+          const f = v.findIndex(x => x != null); for (let c = 0; c < f; c++) v[c] = v[f];
+          g.v = v.map((_, c) => { let a = 0, k = 0; for (let d2 = -2; d2 <= 2; d2++) if (v[c + d2] != null) { a += v[c + d2]; k++; } return g.conv(a / k); });
+          g.lo = ['altitude', 'temp', 'heartrate'].includes(g.k) ? Math.min(...g.v) : 0; g.hi = Math.max(...g.v); });
+        const draw = (g, rTop, rBot, fill, lw) => { const Y = b => rBot - (b - g.lo) / ((g.hi - g.lo) || 1) * (rBot - rTop) * 0.9;
+          if (fill) { const gr = ctx.createLinearGradient(0, rTop, 0, rBot); gr.addColorStop(0, withAlpha(g.col, fill)); gr.addColorStop(1, withAlpha(g.col, 0x06));
+            ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(X(0), rBot); g.v.forEach((b, c) => ctx.lineTo(X(c), Y(b))); ctx.lineTo(X(cols - 1), rBot); ctx.closePath(); ctx.fill(); }
+          if (lw) { ctx.strokeStyle = g.col; ctx.lineWidth = Math.max(1, lw * S); ctx.lineJoin = 'round'; ctx.beginPath(); g.v.forEach((b, c) => c ? ctx.lineTo(X(c), Y(b)) : ctx.moveTo(X(c), Y(b))); ctx.stroke(); } };
+        if (graphOpts.mode === 'combined') {
+          ctx.strokeStyle = withAlpha(sc.muted, 0x30); ctx.lineWidth = 1; [0.25, 0.5, 0.75].forEach(f => { const yy = cTop + (cBot - cTop) * f; ctx.beginPath(); ctx.moveTo(P, yy); ctx.lineTo(W - P, yy); ctx.stroke(); });
+          series.filter(g => g.k === 'altitude').forEach(g => draw(g, cTop, cBot, 0x55, 2.5));
+          series.filter(g => g.k !== 'altitude').forEach(g => draw(g, cTop, cBot, 0, 3));
+        } else {
+          const n = series.length, gap = Math.round(18 * S), rh = (cBot - cTop - gap * (n - 1)) / n;
+          series.forEach((g, i) => { const rTop = cTop + i * (rh + gap), rBot = rTop + rh;
+            ctx.fillStyle = withAlpha(sc.muted, 0x40); ctx.fillRect(P, rBot, W - P * 2, Math.max(1, Math.round(S)));
+            draw(g, rTop, rBot, 0x70, 3);
+            ctx.fillStyle = g.col; ctx.font = F(17, 800); ctx.textAlign = 'left'; ctx.fillText(g.name.toUpperCase(), P, rTop + Math.round(16 * S)); });
+        }
+        // axis: five ticks of time or distance
+        ctx.fillStyle = sc.muted; ctx.font = F(18, 600);
+        for (let i = 0; i <= 4; i++) { const v = xEnd * i / 4; ctx.textAlign = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
+          ctx.fillText(byDist ? fmtD(v) : clockT(Math.round(v)), P + (W - P * 2) * i / 4, cBot + Math.round(32 * S)); }
+      } else { ctx.fillStyle = sc.muted; ctx.font = F(24, 600); ctx.textAlign = 'center';
+        ctx.fillText(!graphOpts.on.length ? 'Tick a graph to show' : !currentStreams ? 'Loading streams…' : 'None of these were recorded', W / 2, (cTop + cBot) / 2); }
+      if (below === 'stats') rewindStats(ST_Y);
+      if (below === 'avg') legend(legTop, true);
       ctx.textAlign = 'left';
       break;
     }
