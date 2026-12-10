@@ -233,7 +233,7 @@
   .wrap-side { width: 100%; box-sizing: border-box; padding: 14px 16px calc(28px + env(safe-area-inset-bottom)); gap: 6px; }
   .wrap-head { margin-bottom: 2px; }
   .wrap-title { font-size: 22px; }
-  .wrap-x { position: fixed; top: calc(26px + env(safe-area-inset-top)); right: 12px; z-index: 5; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); }
+  .wrap-x { position: fixed; top: calc(20px + env(safe-area-inset-top)); right: 10px; width: 30px; height: 30px; font-size: 13px; z-index: 5; background: rgba(0,0,0,.55); backdrop-filter: blur(6px); }
   .wrap-lbl { margin-top: 8px; }
   .wrap-chips, .wrap-swatches { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .wrap-chip { flex-shrink: 0; }
