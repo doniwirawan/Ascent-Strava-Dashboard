@@ -217,5 +217,7 @@ const LAYOUTS = [
   { id: 'spread', name: 'Spread' },
   { id: 'efforts', name: 'Efforts' },
   { id: 'bib', name: 'Bib' },
+  { id: 'besteffort', name: 'Best Effort' },
+  { id: 'topclimb', name: 'Top Climb' },
 
 ];
