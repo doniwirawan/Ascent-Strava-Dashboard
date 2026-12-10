@@ -5,6 +5,10 @@ function drawLayout(canvas, act, selected, sc, layout) {
   ctx.letterSpacing = '0px';
   const S = W / 1080; // scale factor — works for both 1080px canvas and 216px thumbnails
   const P = Math.round(88 * S);
+  // Instagram Story safe zone on 1080×1920: keep text and logos out of the top
+  // 250 px (profile bar) and bottom 340 px (reply bar); chart layouts keep
+  // their header in the top fifth and their chart in the bottom fifth of it
+  const SAFE_T = Math.round(H * 250 / 1920), SAFE_B = H - Math.round(H * 340 / 1920), FIFTH = Math.round(H / 5);
   const _enc = (act.map && act.map.summary_polyline) || (act.virtual_map && act.virtual_map.summary_polyline);   // Zwift / MyWhoosh: the game route's shape
   const polyline = _enc ? decodePolyline(_enc) : null;
   const skipBg = !!(storyBgImage && canvas.id === 'storyCanvas');
@@ -92,10 +96,10 @@ function drawLayout(canvas, act, selected, sc, layout) {
     if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
     const foot = [hideLogo ? '' : 'Ascent', hideTitle ? '' : (act.name || ''), hideDate || !act.start_date ? '' : fmtDt(act.start_date)].filter(Boolean).join(' · ');
     const bandH = foot ? Math.round(120 * S) : 0;
-    if (foot) { ctx.fillStyle = sc.accent; ctx.fillRect(0, H - bandH, W, bandH);
+    if (foot) { ctx.fillStyle = sc.accent; ctx.fillRect(0, SAFE_B - bandH, W, bandH);
       let ff = Math.round(30 * S); ctx.font = `700 ${ff}px -apple-system,sans-serif`; while (ff > 8 && ctx.measureText(foot).width > W - P * 2) { ff--; ctx.font = `700 ${ff}px -apple-system,sans-serif`; }
-      ctx.fillStyle = isPale(sc.accent) ? '#111111' : '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(foot, W / 2, H - bandH / 2 + ff * 0.36); }
-    let y = P;
+      ctx.fillStyle = isPale(sc.accent) ? '#111111' : '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(foot, W / 2, SAFE_B - bandH / 2 + ff * 0.36); }
+    let y = SAFE_T;
     ctx.textAlign = 'left'; ctx.fillStyle = sc.text; ctx.font = F(40, 500); ctx.fillText(label, P, y + Math.round(40 * S)); y += Math.round(64 * S);
     let hs = Math.round(150 * S); const lineW = () => parts.reduce((a, [t]) => a + ctx.measureText(t).width, 0);
     ctx.font = `800 ${hs}px -apple-system,sans-serif`; ctx.letterSpacing = '-0.03em';
@@ -103,17 +107,16 @@ function drawLayout(canvas, act, selected, sc, layout) {
     let x = P - Math.round(4 * S); parts.forEach(([t, c]) => { ctx.fillStyle = c; ctx.fillText(t, x, y + hs * 0.9); x += ctx.measureText(t).width; });
     ctx.letterSpacing = '0px'; y += hs + Math.round(10 * S);
     if (sub) { ctx.fillStyle = sc.text; ctx.font = F(36, 500); ctx.fillText(sub, P, y + Math.round(36 * S)); y += Math.round(60 * S); }
-    return { y, foot: H - bandH };
+    return { y, foot: SAFE_B - bandH };
   };
-  // up to three ticked stats in a row just above the foot band; returns their height
-  const rewindStats = (foot) => { const list = selected.slice(0, 3); if (!list.length) return 0;
-    const cw = (W - P * 2) / list.length, yy = foot - Math.round(60 * S) - Math.round(56 * S);
+  // up to three ticked stats in a row whose values sit on baseline yb
+  const rewindStats = (yb) => { const list = selected.slice(0, 3); if (!list.length) return;
+    const cw = (W - P * 2) / list.length, yy = yb - Math.round(58 * S);
     list.forEach((s, i) => { const { num, unit } = statVal(s, act), x = P + i * cw;
       ctx.textAlign = 'left'; ctx.fillStyle = sc.text; ctx.font = F(24, 500); ctx.fillText(s.label, x, yy);
       let vf = Math.round(52 * S); ctx.font = `800 ${vf}px -apple-system,sans-serif`; while (vf > Math.round(14 * S) && ctx.measureText(num + (unit ? ' ' + unit : '')).width > cw * 0.92) { vf--; ctx.font = `800 ${vf}px -apple-system,sans-serif`; }
       ctx.fillStyle = sc.text; ctx.fillText(num, x, yy + Math.round(58 * S));
-      if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(24, 600); ctx.fillText(' ' + unit, x + nw, yy + Math.round(58 * S)); } });
-    return Math.round(200 * S); };
+      if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(24, 600); ctx.fillText(' ' + unit, x + nw, yy + Math.round(58 * S)); } }); };
   // a series as a muted area with the [a, b) index range lifted out in the accent
   const rewindArea = (vals, a, b, x0, top, w, bot, lo, hi) => {
     const n = vals.length, X = i => x0 + i / (n - 1) * w, Y = v => bot - (v - lo) / ((hi - lo) || 1) * (bot - top);
@@ -3147,7 +3150,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
        a power-duration curve on a log time axis with each point labelled. */
     case 'peaks': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const w = currentStreams && currentStreams.watts && currentStreams.watts.data, tm = currentStreams && currentStreams.time && currentStreams.time.data;
       const best = (w && w.length > 10 && typeof _pcBestFromStreams === 'function') ? _pcBestFromStreams(w, tm) : null;
       const span = (tm && tm.length) ? tm[tm.length - 1] : (act.elapsed_time || act.moving_time || 0);
@@ -3158,13 +3161,13 @@ function drawLayout(canvas, act, selected, sc, layout) {
         const heroK = wins.includes(1200) ? 1200 : wins[wins.length - 1], hv = best[heroK];
         y += Math.round(40 * S);
         ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText('BEST ' + PC_LABELS[heroK].toUpperCase(), P, y); ctx.letterSpacing = '0px';
-        const hs = Math.round(Math.min(180 * S, H * 0.1)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em';
+        const hs = Math.round(Math.min(140 * S, H * 0.08)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em';
         ctx.fillText(String(hv), P - Math.round(6 * S), y + hs * 0.95); ctx.letterSpacing = '0px';
         const nw = ctx.measureText(String(hv)).width; ctx.fillStyle = sc.muted; ctx.font = F(44, 600);
         const wkg = (typeof athWeightKnown === 'function' && athWeightKnown()) ? ' · ' + (hv / athWeightKnown()).toFixed(1) + ' W/kg' : '';
         ctx.fillText('W' + wkg, P + nw + Math.round(12 * S), y + hs * 0.95);
         y += hs + Math.round(40 * S);
-        const cX = P, cW = W - P * 2, cTop = y + Math.round(60 * S), cBot = H - P - Math.round(rest.length ? 200 : 70) * S, cH = cBot - cTop;
+        const cX = P, cW = W - P * 2, cBot = SAFE_B - Math.round(44 * S), cTop = Math.max(y + Math.round(60 * S), SAFE_B - FIFTH + Math.round(50 * S)), cH = cBot - cTop;
         const lx = k => cX + (Math.log(k) - Math.log(5)) / (Math.log(3600) - Math.log(5)) * cW;
         const top = Math.max(...wins.map(k => best[k])) * 1.12, ly = v => cBot - v / top * cH;
         // grid at each window
@@ -3183,8 +3186,8 @@ function drawLayout(canvas, act, selected, sc, layout) {
           ctx.strokeStyle = sc.accent; ctx.lineWidth = Math.max(1, Math.round(5 * S)); ctx.stroke();
           ctx.fillStyle = sc.text; ctx.font = F(k === heroK ? 30 : 24, 800); ctx.textAlign = i === 0 ? 'left' : i === wins.length - 1 ? 'right' : 'center';
           ctx.fillText(best[k] + ' W', px2 + (i === 0 ? -Math.round(8 * S) : i === wins.length - 1 ? Math.round(8 * S) : 0), py2 - Math.round(24 * S)); });
-      } else noPower(y, H - P - Math.round(rest.length ? 200 : 70) * S, !act.device_watts ? 'No power-meter data on this activity' : 'Loading power…');
-      if (rest.length) { const cw = (W - P * 2) / rest.length, yy = H - P - Math.round(60 * S);
+      } else noPower(y, SAFE_B - Math.round(rest.length ? 130 : 0) * S, !act.device_watts ? 'No power-meter data on this activity' : 'Loading power…');
+      if (rest.length) { const cw = (W - P * 2) / rest.length, yy = (wins.length >= 2 ? SAFE_B - FIFTH : SAFE_B) - Math.round(66 * S);
         rest.forEach((s, i) => { const { num, unit } = statVal(s, act), x = P + i * cw;
           ctx.textAlign = 'left'; ctx.fillStyle = sc.muted; ctx.font = F(17, 700); ctx.letterSpacing = '0.08em'; ctx.fillText(s.label.toUpperCase(), x, yy); ctx.letterSpacing = '0px';
           let vf = Math.round(44 * S); const disp = num + (unit ? ' ' + unit : ''); ctx.font = `800 ${vf}px -apple-system,sans-serif`;
@@ -3433,9 +3436,9 @@ function drawLayout(canvas, act, selected, sc, layout) {
        band coloured by training zone, coasting reported separately. */
     case 'spread': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const pp = typeof ridePower === 'function' ? ridePower(act) : null, secs = powerSecs();
-      const rest = selected.slice(0, 3), restH = rest.length ? Math.round(150 * S) : 0;
+      const rest = selected.slice(0, 3), restH = rest.length ? Math.round(150 * S) : 0; let listBot = SAFE_B;
       if (pp && pp.ftp && secs && typeof POWER_ZONES !== 'undefined') {
         const B = 20, pedal = []; let coast = 0; for (let i = 0; i < secs.length; i++) secs[i] > 0 ? pedal.push(secs[i]) : coast++;
         const sorted = pedal.slice().sort((a, b) => a - b), cap = Math.max(pp.ftp * 1.5, sorted[Math.floor(sorted.length * 0.99)] || 0);
@@ -3444,12 +3447,12 @@ function drawLayout(canvas, act, selected, sc, layout) {
         const top = bins.indexOf(Math.max(...bins)), tot = secs.length || 1;
         y += Math.round(40 * S);
         ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText('MOST TIME AT', P, y); ctx.letterSpacing = '0px';
-        const hs = Math.round(Math.min(150 * S, H * 0.085)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.03em';
+        const hs = Math.round(Math.min(140 * S, H * 0.08)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.03em';
         const ht = (top * B) + '–' + (top * B + B); ctx.fillText(ht, P - Math.round(4 * S), y + hs * 0.95); ctx.letterSpacing = '0px';
         const hw = ctx.measureText(ht).width; ctx.fillStyle = sc.muted; ctx.font = F(44, 600); ctx.fillText('W', P + hw + Math.round(12 * S), y + hs * 0.95);
         y += hs + Math.round(40 * S);
         ctx.font = F(24, 500); ctx.fillText('Coasting ' + Math.round(coast / tot * 100) + '% of the ride · NP ' + Math.round(pp.np || pp.avg) + ' W', P, y);
-        const cX = P, cW = W - P * 2, cTop = y + Math.round(70 * S), cBot = H - P - restH - Math.round(80 * S), cH = cBot - cTop, bw = cW / nb, mx = Math.max(...bins) || 1;
+        const cX = P, cW = W - P * 2, cBot = SAFE_B - Math.round(44 * S), cTop = Math.max(y + Math.round(70 * S), SAFE_B - FIFTH + Math.round(40 * S)), cH = cBot - cTop, bw = cW / nb, mx = Math.max(...bins) || 1;
         bins.forEach((c, i) => { if (!c) return; const h = Math.max(Math.round(2 * S), c / mx * cH); ctx.fillStyle = POWER_ZONES[powerZoneFor(i * B + B / 2, pp.ftp)].color;
           ctx.beginPath(); ctx.roundRect(cX + i * bw + bw * 0.1, cBot - h, bw * 0.8, h, Math.round(2 * S)); ctx.fill(); });
         const fx = cX + pp.ftp / (nb * B) * cW; ctx.strokeStyle = sc.text; ctx.lineWidth = Math.max(1, Math.round(2 * S)); ctx.setLineDash([Math.round(8 * S), Math.round(8 * S)]);
@@ -3457,8 +3460,9 @@ function drawLayout(canvas, act, selected, sc, layout) {
         ctx.fillStyle = sc.text; ctx.font = F(18, 700); ctx.textAlign = fx > W * 0.75 ? 'right' : 'left'; ctx.fillText('FTP ' + Math.round(pp.ftp), fx + (fx > W * 0.75 ? -1 : 1) * Math.round(8 * S), cTop);
         ctx.fillStyle = sc.muted; ctx.font = F(17, 600); ctx.textAlign = 'center';
         const tick = nb * B > 600 ? 200 : 100; for (let w = 0; w <= nb * B; w += tick) ctx.fillText(w + '', Math.min(cX + cW - Math.round(14 * S), Math.max(cX + Math.round(8 * S), cX + w / (nb * B) * cW)), cBot + Math.round(32 * S));
-      } else noPower(y, H - P - restH, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
-      statList(rest, H - P - rest.length * Math.round(50 * S), Math.round(50 * S));
+        listBot = SAFE_B - FIFTH - Math.round(10 * S);   // the stats sit above the chart
+      } else noPower(y, SAFE_B - restH, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
+      statList(rest, listBot - rest.length * Math.round(50 * S), Math.round(50 * S));
       ctx.textAlign = 'left';
       break;
     }
@@ -3468,7 +3472,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
        duration, average power and % of FTP. */
     case 'efforts': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const pp = typeof ridePower === 'function' ? ridePower(act) : null, secs = powerSecs();
       if (pp && pp.ftp && secs) {
         const thr = pp.ftp * 1.05, n = secs.length, sm = new Float64Array(n); let run = 0;
@@ -3479,17 +3483,21 @@ function drawLayout(canvas, act, selected, sc, layout) {
           if (!on && st >= 0) { const prev = found[found.length - 1];
             if (prev && st - prev.e <= 10) prev.e = i; else found.push({ s: st, e: i }); st = -1; } }
         const efforts = found.filter(f => f.e - f.s >= 30).map(f => { let s = 0; for (let i = f.s; i < f.e; i++) s += secs[i]; return { s: f.s, d: f.e - f.s, w: s / (f.e - f.s) }; });
-        const shown = efforts.slice().sort((a, b) => b.d * b.w - a.d * a.w).slice(0, H < 1400 ? 4 : 6).sort((a, b) => a.s - b.s);
+        let shown = efforts.slice().sort((a, b) => b.d * b.w - a.d * a.w).slice(0, 6);
         const dur = s => s >= 60 ? Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's' : s + 's';
         const clock = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h + ':' + String(m).padStart(2, '0'); };
         y += Math.round(40 * S);
         ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText('EFFORTS OVER THRESHOLD', P, y); ctx.letterSpacing = '0px';
-        const hs = Math.round(Math.min(170 * S, H * 0.095)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.fillText(String(efforts.length), P - Math.round(4 * S), y + hs * 0.95);
+        const hs = Math.round(Math.min(140 * S, H * 0.08)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.fillText(String(efforts.length), P - Math.round(4 * S), y + hs * 0.95);
         const hw = ctx.measureText(String(efforts.length)).width, totT = efforts.reduce((a, e) => a + e.d, 0);
         ctx.fillStyle = sc.muted; ctx.font = F(32, 600); ctx.fillText(efforts.length ? dur(totT) + ' in all' : 'none held for 30 s', P + hw + Math.round(18 * S), y + hs * 0.95);
-        y += hs + Math.round(70 * S);
+        y += hs + Math.round(40 * S);
+        // the list sits just above the timeline, which fills the bottom fifth of
+        // the safe zone; keep the biggest efforts that fit between them
+        const rowH = Math.round(84 * S), listBot = SAFE_B - FIFTH;
+        shown = shown.slice(0, Math.max(0, Math.floor((listBot - y - Math.round(20 * S)) / rowH))).sort((a, b) => a.s - b.s);
         // timeline: the ride's power as a faint area, efforts as numbered blocks
-        const tX = P, tW = W - P * 2, tH = Math.round(Math.min(420 * S, Math.max(150 * S, H - P - y - 80 * S - shown.length * 96 * S))), tTop = y, tBot = y + tH, pk = Math.max(thr * 1.4, ...Array.from(sm).filter((_, i) => i % 5 === 0));
+        const tX = P, tW = W - P * 2, tBot = SAFE_B - Math.round(44 * S), tTop = Math.max(y + Math.round(40 * S), listBot + Math.round(40 * S)), tH = tBot - tTop, pk = Math.max(thr * 1.4, ...Array.from(sm).filter((_, i) => i % 5 === 0));
         const cols = 240, per = n / cols; ctx.fillStyle = withAlpha(sc.muted, 0x33);
         for (let c = 0; c < cols; c++) { let s = 0, k = 0; for (let i = Math.floor(c * per); i < Math.floor((c + 1) * per); i++) { s += sm[i]; k++; } const v = k ? s / k : 0, h = Math.min(tH, v / pk * tH); ctx.fillRect(tX + c * tW / cols, tBot - h, tW / cols + 0.5, h); }
         const ty = tBot - thr / pk * tH; ctx.strokeStyle = sc.muted; ctx.lineWidth = Math.max(1, Math.round(2 * S)); ctx.setLineDash([Math.round(6 * S), Math.round(6 * S)]); ctx.beginPath(); ctx.moveTo(tX, ty); ctx.lineTo(tX + tW, ty); ctx.stroke(); ctx.setLineDash([]);
@@ -3498,9 +3506,8 @@ function drawLayout(canvas, act, selected, sc, layout) {
           ctx.fillStyle = sc.text; ctx.font = F(18, 800); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x0 + w / 2, tBot - h - Math.round(10 * S)); });
         ctx.fillStyle = sc.muted; ctx.font = F(16, 600); ctx.textAlign = 'left'; ctx.fillText('0:00', tX, tBot + Math.round(28 * S)); ctx.textAlign = 'right'; ctx.fillText(clock(n), tX + tW, tBot + Math.round(28 * S));
         ctx.textAlign = 'center'; ctx.fillText('threshold ' + Math.round(thr) + ' W', tX + tW / 2, tBot + Math.round(28 * S));
-        y = tBot + Math.round(80 * S);
+        y = listBot - shown.length * rowH;
         // the list
-        const rowH = Math.max(Math.round(54 * S), Math.min(Math.round(96 * S), (H - P - y) / Math.max(shown.length, 1)));
         shown.forEach((e, i) => { const ry = y + i * rowH;
           ctx.fillStyle = withAlpha(sc.muted, 0x55); ctx.fillRect(P, ry, W - P * 2, Math.max(1, Math.round(2 * S)));
           ctx.textAlign = 'left'; ctx.fillStyle = sc.accent; ctx.font = F(26, 800); ctx.fillText(String(i + 1), P, ry + rowH * 0.62);
@@ -3508,7 +3515,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
           ctx.fillStyle = sc.muted; ctx.font = F(20, 500); ctx.fillText('at ' + clock(e.s), P + Math.round(240 * S), ry + rowH * 0.62);
           ctx.textAlign = 'right'; ctx.fillStyle = sc.text; ctx.font = F(30, 800); ctx.fillText(Math.round(e.w) + ' W', W - P - Math.round(130 * S), ry + rowH * 0.62);
           ctx.fillStyle = sc.muted; ctx.font = F(22, 600); ctx.fillText(Math.round(e.w / pp.ftp * 100) + '%', W - P, ry + rowH * 0.62); });
-      } else noPower(y, H - P, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
+      } else noPower(y, SAFE_B, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
       ctx.textAlign = 'left';
       break;
     }
@@ -3526,11 +3533,11 @@ function drawLayout(canvas, act, selected, sc, layout) {
       const name = { 3600: 'hour', 1200: '20 min', 600: '10 min', 300: '5 min', 60: 'minute' }[k];
       const sub = [kg ? (avg / kg).toFixed(1) + ' W/kg' : '', pp && pp.ftp ? Math.round(avg / pp.ftp * 100) + '% of FTP' : ''].filter(Boolean).join(', ');
       const f = rewindFrame('Best ' + name + ' of the ride', [[k === 3600 ? '1:00h' : clockT(k), sc.accent], [' at ', sc.text], [avg + ' W', sc.accent]], sub);
-      const statsH = rewindStats(f.foot);
       // 30-s rolling power thinned to ~240 points; the window maps onto them
       const cols = 240, per = n / cols, vals = [];
       for (let c = 0; c < cols; c++) { let s2 = 0, m = 0; for (let i = Math.floor(c * per); i < Math.floor((c + 1) * per); i++) { s2 += secs[i]; m++; } vals.push(m ? s2 / m : 0); }
-      const bot = f.foot - statsH - Math.round(70 * S), top = Math.max(f.y + Math.round(100 * S), bot - H * 0.5);
+      const bot = f.foot - Math.round(40 * S), top = Math.max(f.y + Math.round(100 * S), f.foot - FIFTH);
+      rewindStats(top - Math.round(60 * S));
       rewindArea(vals, Math.floor(bi / per), Math.ceil((bi + k) / per), P, top, W - P * 2, bot, 0, Math.max(...vals) * 1.05);
       ctx.textAlign = 'left';
       break;
@@ -3555,10 +3562,10 @@ function drawLayout(canvas, act, selected, sc, layout) {
       const parts = t ? [[clockT(t), sc.accent], [' at ', sc.text], [watts ? watts + ' W' : grade.toFixed(1) + '%', sc.accent]] : [[fmtElev(gain), sc.accent]];
       const sub = [watts ? grade.toFixed(1) + '% avg' : '', watts && kg ? (watts / kg).toFixed(1) + ' W/kg' : '', !watts ? fmtD(dist) : ''].filter(Boolean).join(', ');
       const f = rewindFrame('Top climb of the ride', parts, sub);
-      const statsH = rewindStats(f.foot);
       const cols = Math.min(300, n), step = (n - 1) / (cols - 1), vals = [];
       for (let c = 0; c < cols; c++) vals.push(sm[Math.round(c * step)]);
-      const bot = f.foot - statsH - Math.round(70 * S), top = Math.max(f.y + Math.round(150 * S), bot - H * 0.5);
+      const bot = f.foot - Math.round(40 * S), top = Math.max(f.y + Math.round(150 * S), f.foot - FIFTH + Math.round(50 * S));
+      rewindStats(top - Math.round(110 * S));
       const emin = Math.min(...vals), emax = Math.max(...vals);
       const ai = Math.floor(ci / step), bj = Math.ceil(cj / step);
       const { X, Y } = rewindArea(vals, ai, bj, P, top, W - P * 2, bot, emin - (emax - emin) * 0.05, emax);
