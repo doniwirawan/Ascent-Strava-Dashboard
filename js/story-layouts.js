@@ -3533,7 +3533,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
       if (w && hr) { const n = Math.min(w.length, hr.length), half = Math.floor(n / 2), ratio = (a, b) => { let ps = 0, hs = 0, k = 0; for (let i = a; i < b; i++) if (hr[i] > 0 && w[i] > 0) { ps += w[i]; hs += hr[i]; k++; } return k && hs ? ps / hs : 0; };
         r1 = ratio(0, half); r2 = ratio(half, n); if (r1 && r2) dec = (r1 - r2) / r1 * 100; }
       const y = heroHead('Pw:HR decoupling', dec == null ? '–' : dec.toFixed(1), dec == null ? '' : '%',
-        dec == null ? '' : (Math.abs(dec) < 5 ? 'Under 5%: a steady aerobic ride' : 'Over 5%: heart rate drifted up against power') + ' · ' + r1.toFixed(2) + ' → ' + r2.toFixed(2) + ' W/bpm', pCol);
+        dec == null ? '' : (Math.abs(dec) < 5 ? 'Within 5%: a steady aerobic ride' : dec > 0 ? 'Over 5%: heart rate drifted up against power' : 'Power held up better than heart rate late on') + ' · ' + r1.toFixed(2) + ' → ' + r2.toFixed(2) + ' W/bpm', pCol);
       if (dec != null && !hideRoute) {
         const cols = 160, cTop = Math.max(y + Math.round(80 * S), CH_T), cH = CH_B - cTop, X = c => P + c / (cols - 1) * (W - P * 2);
         const line = (d, c2) => { const v = thinS(d, cols, 3), s2 = v.filter(x => x > 0).sort((a, b) => a - b), lo = s2[Math.floor(s2.length * 0.02)] || 0, hi = s2[Math.ceil(s2.length * 0.98) - 1] || 1;
