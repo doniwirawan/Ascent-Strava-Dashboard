@@ -114,6 +114,9 @@ function _ribbon(c, t, p) { if (!t.ribbon) return; c.save(); c.globalAlpha = 0.9
 function _frame(c, d, t, p) {
   c.fillStyle = t.bg; c.fillRect(0, 0, _W, _H); _ribbon(c, t, p);
   const st = _wrap.style;
+  if (st === 'headline') { c.strokeStyle = t.ink; c.lineWidth = 5; c.beginPath(); c.roundRect(34, 110, _W - 68, _H - 160, 44); c.stroke(); }
+  if (st === 'poster') { c.fillStyle = t.ink; c.fillRect(_P, _T + 34, _W - _P * 2, 10); c.fillRect(_P, _B - 66, _W - _P * 2, 4); }
+  if (st === 'bento') { c.fillStyle = t.ink; c.globalAlpha = 0.06; c.beginPath(); c.roundRect(_P - 34, 330, _W - (_P - 34) * 2, 730, 40); c.fill(); c.globalAlpha = 1; }
   if (st === 'glass') { c.strokeStyle = t.ink; c.globalAlpha = 0.045; c.lineWidth = 1.5;
     for (let g = 60; g < _W; g += 60) { c.beginPath(); c.moveTo(g, 0); c.lineTo(g, _H); c.stroke(); } for (let g = 60; g < _H; g += 60) { c.beginPath(); c.moveTo(0, g); c.lineTo(_W, g); c.stroke(); } c.globalAlpha = 1; }
   if (st === 'pop') { c.save(); c.translate(_W * 0.86, _H * 0.9); c.rotate(p * 0.25); c.fillStyle = t.ink; c.globalAlpha = 0.07;
@@ -148,7 +151,9 @@ function _dots(c, d, t, x, y, w, h, p, mark) {
   for (let i = -d.firstDow; i < d.daily.length; i++) { const k = i + d.firstDow, cx = x + Math.floor(k / 7) * cell + cell / 2, cy = y + (k % 7) * cell + cell / 2;
     if (i < 0) continue; const v = i < shown ? d.daily[i] : 0, hot = mark && mark(i);
     c.fillStyle = v ? (hot ? t.ink : t.hi) : t.sub; c.globalAlpha = v ? 0.35 + 0.65 * Math.min(1, v / mx * 1.6) : 0.18;
-    c.beginPath(); c.roundRect(cx - r, cy - r, r * 2, r * 2, r * 0.35); c.fill(); }
+    const st = _wrap.style; c.beginPath();
+    if (st === 'glass' || st === 'ring' || st === 'pop') c.arc(cx, cy, r, 0, Math.PI * 2); else c.roundRect(cx - r, cy - r, r * 2, r * 2, st === 'poster' ? 0 : r * 0.35);
+    if (st === 'headline' && !v) { c.lineWidth = 1.5; c.strokeStyle = t.sub; c.stroke(); } else c.fill(); }
   c.globalAlpha = 1;
 }
 // one pill per week of the year, the longest weekly streak lit
@@ -161,8 +166,16 @@ function _weeks(c, d, t, x, y, w, p) {
 }
 function _bars(c, t, x, y, w, h, vals, hiIdx, labels, p, round) {
   const n = vals.length, gap = w / n * 0.22, bw = (w - gap * (n - 1)) / n, mx = Math.max(...vals) || 1;
-  vals.forEach((v, i) => { const bh = Math.max(6, v / mx * h * _ease(p - i * 0.03)), bx = x + i * (bw + gap);
-    c.fillStyle = i === hiIdx ? t.hi : t.sub; c.globalAlpha = i === hiIdx ? 1 : 0.55; c.beginPath(); c.roundRect(bx, y + h - bh, bw, bh, round == null ? Math.min(14, bw / 2) : round); c.fill(); c.globalAlpha = 1;
+  const st = _wrap.style, hc = t.hi === t.ink ? t.tiles[1] : t.hi;
+  vals.forEach((v, i) => { const bh = Math.max(6, v / mx * h * _ease(p - i * 0.03)), bx = x + i * (bw + gap), on = i === hiIdx, top = y + h - bh;
+    c.globalAlpha = on ? 1 : 0.55; c.fillStyle = on ? (st === 'pop' ? t.ink : hc) : t.sub;
+    if (st === 'headline') { c.lineWidth = 4; c.strokeStyle = on ? t.ink : t.sub; c.beginPath(); c.roundRect(bx + 2, top + 2, bw - 4, Math.max(4, bh - 4), 10); if (on) { c.fillStyle = hc; c.fill(); } c.stroke(); }
+    else if (st === 'poster') { const lw = Math.max(4, bw * 0.18); c.fillRect(bx + bw / 2 - lw / 2, top, lw, bh); c.beginPath(); c.arc(bx + bw / 2, top, Math.min(bw * 0.42, 18), 0, Math.PI * 2); c.fill(); }
+    else if (st === 'glass') { const g = c.createLinearGradient(0, top, 0, y + h); g.addColorStop(0, on ? hc : t.ink); g.addColorStop(1, 'rgba(255,255,255,0)'); c.globalAlpha = on ? 1 : 0.25; c.fillStyle = g; c.beginPath(); c.roundRect(bx, top, bw, bh, [12, 12, 0, 0]); c.fill(); }
+    else if (st === 'ring') { const r = Math.min(bw / 2, 14), n = Math.max(1, Math.round(bh / (r * 2.4))); for (let k = 0; k < n; k++) { c.beginPath(); c.arc(bx + bw / 2, y + h - r - k * r * 2.4, r, 0, Math.PI * 2); c.fill(); } }
+    else if (st === 'pop') { c.fillStyle = on ? t.ink : t.tiles[(i + 1) % t.tiles.length]; c.globalAlpha = on ? 1 : 0.85; c.beginPath(); c.roundRect(bx, top, bw, bh, bw / 2); c.fill(); }
+    else { c.beginPath(); c.roundRect(bx, top, bw, bh, round == null ? Math.min(14, bw / 2) : round); c.fill(); }
+    c.globalAlpha = 1;
     if (labels) _mono(c, labels[i], bx + bw / 2, y + h + 40, 22, i === hiIdx ? t.ink : t.sub, 'center', 0); });
 }
 function _vs(c, t, x, y, now, before, label) { const v = _pct(now, before); if (v == null) return;
