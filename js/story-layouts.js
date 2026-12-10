@@ -3424,13 +3424,13 @@ function drawLayout(canvas, act, selected, sc, layout) {
        colour (Strava's zones, else % of the highest max HR seen). */
     case 'heart': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      const col = '#ff4d6d', hr = streamOf('heartrate'), on = hr ? hr.filter(v => v > 0) : [];
+      const col = customAccent ? sc.accent : '#ff4d6d', hr = streamOf('heartrate'), on = hr ? hr.filter(v => v > 0) : [];
       const avg = act.average_heartrate || (on.length ? on.reduce((a, b) => a + b, 0) / on.length : 0), mx = act.max_heartrate || (on.length ? Math.max(...on) : 0);
       const y = heroHead('Avg heart rate', avg ? Math.round(avg) + '' : '–', avg ? 'bpm' : '', mx ? 'max ' + Math.round(mx) + ' bpm' : '', col);
       if (hr && on.length > 10 && !hideRoute) {
         const cols = 180, v = thinS(hr, cols, 2), lo = Math.min(...on) * 0.95, hi = Math.max(...v), cTop = Math.max(y + Math.round(60 * S), CH_T), cH = CH_B - cTop, cw = (W - P * 2) / cols;
         const Y = b => CH_B - Math.max(0, (b - lo) / ((hi - lo) || 1)) * cH;
-        v.forEach((b, c) => { const z = typeof hrZoneFor === 'function' ? hrZoneFor(b) : null; ctx.fillStyle = withAlpha(z ? z.color : col, 0xb0); ctx.fillRect(P + c * cw, Y(b), cw + 0.6, CH_B - Y(b)); });
+        v.forEach((b, c) => { const z = typeof hrZoneFor === 'function' ? hrZoneFor(b) : null; ctx.fillStyle = customAccent ? withAlpha(col, z ? 0x40 + z.n * 0x24 : 0x40) : withAlpha(z ? z.color : col, 0xb0); ctx.fillRect(P + c * cw, Y(b), cw + 0.6, CH_B - Y(b)); });
         ctx.strokeStyle = sc.text; ctx.lineWidth = Math.max(1, Math.round(2.5 * S)); ctx.lineJoin = 'round'; ctx.beginPath();
         v.forEach((b, c) => c ? ctx.lineTo(P + (c + 0.5) * cw, Y(b)) : ctx.moveTo(P + 0.5 * cw, Y(b))); ctx.stroke();
         const tm = streamOf('time'); bandEnds('0:00', hClock(tm ? tm[tm.length - 1] : act.elapsed_time || 0));
@@ -3444,7 +3444,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
        band from 40 to 130, the most used band lit; coasting reported apart. */
     case 'cadence': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      const col = '#2dd4bf', cad = streamOf('cadence'), tm = streamOf('time');
+      const col = customAccent ? sc.accent : '#2dd4bf', cad = streamOf('cadence'), tm = streamOf('time');
       const secs = cad && typeof pcSeconds === 'function' ? pcSeconds(cad, tm) : cad;
       const spin = secs ? Array.from(secs).filter(v => v > 0) : [], avg = spin.length ? spin.reduce((a, b) => a + b, 0) / spin.length : 0;
       const coast = secs && secs.length ? Math.round((secs.length - spin.length) / secs.length * 100) : 0;
@@ -3469,7 +3469,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
        across it and the top (smoothed, so no GPS spike) marked. */
     case 'speed': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      const col = '#38bdf8', sp = streamOf('velocity_smooth'), virt = typeof isVirtual === 'function' && isVirtual(act);
+      const col = customAccent ? sc.accent : '#38bdf8', sp = streamOf('velocity_smooth'), virt = typeof isVirtual === 'function' && isVirtual(act);
       const avg = act.average_speed || 0, cols = 180, v = sp ? thinS(sp, cols, 2) : null, top = v ? Math.max(...v) : 0;
       const y = heroHead('Avg speed', avg ? kmh(avg) + '' : '–', avg ? speedUnit() : '', top && !virt ? 'top ' + kmh(top) + ' ' + speedUnit() + ' held for a stretch' : virt ? 'Virtual ride' : '', col);
       if (v && top > 0 && !hideRoute) {
@@ -3495,13 +3495,14 @@ function drawLayout(canvas, act, selected, sc, layout) {
     case 'slope': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
       const alt = streamOf('altitude'), dst = streamOf('distance'), ok = alt && dst && alt.length === dst.length;
-      const gCol = g => g < -1 ? withAlpha(sc.muted, 0x70) : g < 3 ? '#22c55e' : g < 6 ? '#eab308' : g < 9 ? '#f97316' : g < 12 ? '#ef4444' : '#9f1239';
+      const SL = customAccent ? [0x48, 0x78, 0xa8, 0xd8, 0xff].map(a => withAlpha(sc.accent, a)) : ['#22c55e', '#eab308', '#f97316', '#ef4444', '#9f1239'];
+      const gCol = g => g < -1 ? withAlpha(sc.muted, 0x70) : SL[g < 3 ? 0 : g < 6 ? 1 : g < 9 ? 2 : g < 12 ? 3 : 4];
       let steep = 0;
       // steepest 200 m on altitude smoothed over ±5 samples, so one bad reading can't spike it
       const sa = ok ? alt.map((_, i) => { let a = 0, n2 = 0; for (let d2 = -5; d2 <= 5; d2++) if (alt[i + d2] != null) { a += alt[i + d2]; n2++; } return a / n2; }) : null;
       if (ok) for (let i = 0, j = 0; i < sa.length; i++) { while (j < sa.length - 1 && dst[j] - dst[i] < 200) j++; if (dst[j] - dst[i] >= 190) steep = Math.max(steep, (sa[j] - sa[i]) / (dst[j] - dst[i]) * 100); }
       const gain = act.total_elevation_gain || 0;
-      const y = heroHead('Elevation gain', Math.round(elevVal(gain)).toLocaleString(), elevUnit(), steep ? 'steepest 200 m at ' + steep.toFixed(1) + '%' : '', '#eab308');
+      const y = heroHead('Elevation gain', Math.round(elevVal(gain)).toLocaleString(), elevUnit(), steep ? 'steepest 200 m at ' + steep.toFixed(1) + '%' : '', customAccent ? sc.accent : '#eab308');
       if (ok && !hideRoute) {
         const cols = 160, tot = dst[dst.length - 1] || 1, prof = []; let k = 0;
         for (let c = 0; c <= cols; c++) { const d = tot * c / cols; while (k < dst.length - 1 && dst[k] < d) k++; prof.push(alt[k]); }
@@ -3510,7 +3511,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
         for (let c = 0; c < cols; c++) { const g = (sm[c + 1] - sm[c]) / (tot / cols) * 100;
           ctx.fillStyle = gCol(g); ctx.beginPath(); ctx.moveTo(X(c), CH_B); ctx.lineTo(X(c), Y(sm[c])); ctx.lineTo(X(c + 1) + 0.6, Y(sm[c + 1])); ctx.lineTo(X(c + 1) + 0.6, CH_B); ctx.closePath(); ctx.fill(); }
         // gradient key above the chart
-        const key = [['<3%', '#22c55e'], ['3–6', '#eab308'], ['6–9', '#f97316'], ['9–12', '#ef4444'], ['12+', '#9f1239']]; let kx = W - P; ctx.font = F(17, 700); ctx.textAlign = 'right';
+        const key = ['<3%', '3–6', '6–9', '9–12', '12+'].map((t, i) => [t, SL[i]]); let kx = W - P; ctx.font = F(17, 700); ctx.textAlign = 'right';
         key.slice().reverse().forEach(([t, c2]) => { ctx.fillStyle = sc.muted; ctx.fillText(t, kx, cTop - Math.round(14 * S)); kx -= ctx.measureText(t).width + Math.round(8 * S);
           ctx.fillStyle = c2; ctx.fillRect(kx - Math.round(14 * S), cTop - Math.round(28 * S), Math.round(14 * S), Math.round(14 * S)); kx -= Math.round(30 * S); });
         bandEnds('0', fmtD(tot));
@@ -3527,7 +3528,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
        on their own scales with the halfway mark between them. */
     case 'drift': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      const pCol = '#a78bfa', hCol = '#fb7185', w = powerSecs(), hr0 = streamOf('heartrate'), tm = streamOf('time');
+      const pCol = customAccent ? sc.accent : '#a78bfa', hCol = '#fb7185', w = powerSecs(), hr0 = streamOf('heartrate'), tm = streamOf('time');
       const hr = hr0 && typeof pcSeconds === 'function' ? pcSeconds(hr0, tm) : null;
       let dec = null, r1 = 0, r2 = 0;
       if (w && hr) { const n = Math.min(w.length, hr.length), half = Math.floor(n / 2), ratio = (a, b) => { let ps = 0, hs = 0, k = 0; for (let i = a; i < b; i++) if (hr[i] > 0 && w[i] > 0) { ps += w[i]; hs += hr[i]; k++; } return k && hs ? ps / hs : 0; };

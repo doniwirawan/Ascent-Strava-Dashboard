@@ -17,7 +17,7 @@ const WRAP_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 const WRAP_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const WRAP_EVEREST = 8849, WRAP_AGUNG = 3031, WRAP_EARTH = 40075, WRAP_NASI = 600; // m, m, km, kcal a plate
 
-let _wrap = { year: null, style: 'bento', theme: 'volt', i: 0, playing: true, timer: null, anim: null, data: null };
+let _wrap = { year: null, style: 'bento', theme: 'volt', accent: null, i: 0, playing: true, timer: null, anim: null, data: null };
 try { Object.assign(_wrap, JSON.parse(localStorage.getItem('wrap_prefs') || '{}')); } catch {}
 
 /* ── the numbers ── */
@@ -267,6 +267,7 @@ function _wrapEl() {
       <label class="wrap-lbl">Year</label><select id="wrapYear" class="wrap-select"></select>
       <label class="wrap-lbl">Style</label><div class="wrap-chips" id="wrapStyles"></div>
       <label class="wrap-lbl">Colour</label><div class="wrap-swatches" id="wrapThemes"></div>
+      <label class="wrap-lbl">Accent</label><div class="wrap-accent"><input type="color" id="wrapAccent" aria-label="Accent colour"><button type="button" class="wrap-chip" id="wrapAccentReset">Theme default</button></div>
       <div class="wrap-actions">
         <button class="wrap-btn" type="button" id="wrapPlay">Pause</button>
         <button class="wrap-btn wrap-primary" type="button" onclick="wrapDownload()">Download card</button>
@@ -284,7 +285,7 @@ function _wrapEl() {
   if (!(navigator.canShare)) m.querySelector('#wrapShare').style.display = 'none';
   return m;
 }
-function _wrapSave() { try { localStorage.setItem('wrap_prefs', JSON.stringify({ style: _wrap.style, theme: _wrap.theme })); } catch {} }
+function _wrapSave() { try { localStorage.setItem('wrap_prefs', JSON.stringify({ style: _wrap.style, theme: _wrap.theme, accent: _wrap.accent })); } catch {} }
 function _wrapControls() {
   const ys = wrapYears(), sel = document.getElementById('wrapYear');
   sel.innerHTML = ys.map(y => `<option value="${y}"${String(y) === String(_wrap.year) ? ' selected' : ''}>${y}</option>`).join('');
@@ -294,8 +295,14 @@ function _wrapControls() {
   document.getElementById('wrapThemes').innerHTML = Object.entries(WRAP_THEMES).map(([k, t]) => `<button type="button" class="wrap-swatch${k === _wrap.theme ? ' on' : ''}" data-k="${k}" title="${t.name}" style="background:${t.bg};box-shadow:inset 0 0 0 6px ${t.bg}, inset 0 0 0 30px ${t.hi === t.ink ? t.tiles[1] : t.hi}"></button>`).join('');
   document.querySelectorAll('#wrapThemes .wrap-swatch').forEach(b => b.onclick = () => { _wrap.theme = b.dataset.k; _wrapSave(); _wrapControls(); wrapGo(_wrap.i, true); });
   document.getElementById('wrapPlay').textContent = _wrap.playing ? 'Pause' : 'Play';
+  const ac = document.getElementById('wrapAccent'), th = WRAP_THEMES[_wrap.theme], rs = document.getElementById('wrapAccentReset');
+  ac.value = _wrap.accent || (th.hi === th.ink ? th.tiles[1] : th.hi); rs.classList.toggle('on', !_wrap.accent);
+  ac.oninput = () => { _wrap.accent = ac.value; rs.classList.remove('on'); _wrapSave(); wrapGo(_wrap.i, true); };
+  rs.onclick = () => { _wrap.accent = null; _wrapSave(); _wrapControls(); wrapGo(_wrap.i, true); };
 }
-function _wrapDraw(canvas, i, p) { const c = canvas.getContext('2d'); c.clearRect(0, 0, _W, _H); WRAP_SLIDES[i](c, _wrap.data, WRAP_THEMES[_wrap.theme], _wrap.style, p); }
+// the theme with a picked accent in place of its highlight and first tile
+function _wrapTheme() { const t = WRAP_THEMES[_wrap.theme]; return _wrap.accent ? { ...t, hi: _wrap.accent, tiles: [_wrap.accent, ...t.tiles.slice(1)] } : t; }
+function _wrapDraw(canvas, i, p) { const c = canvas.getContext('2d'); c.clearRect(0, 0, _W, _H); WRAP_SLIDES[i](c, _wrap.data, _wrapTheme(), _wrap.style, p); }
 function _wrapTimer() {
   clearTimeout(_wrap.timer); document.getElementById('wrapPlay').textContent = _wrap.playing ? 'Pause' : 'Play';
   const bar = document.querySelector(`#wrapBars span:nth-child(${_wrap.i + 1}) i`);
