@@ -6,9 +6,9 @@ function drawLayout(canvas, act, selected, sc, layout) {
   const S = W / 1080; // scale factor — works for both 1080px canvas and 216px thumbnails
   const P = Math.round(88 * S);
   // Instagram Story safe zone on 1080×1920: keep text and logos out of the top
-  // 250 px (profile bar) and bottom 340 px (reply bar); chart layouts keep
+  // 250 px (profile bar) and bottom 250 px (reply bar); chart layouts keep
   // their header in the top fifth and their chart in the bottom fifth of it
-  const SAFE_T = Math.round(H * 250 / 1920), SAFE_B = H - Math.round(H * 340 / 1920), FIFTH = Math.round(H / 5);
+  const SAFE_T = Math.round(H * 250 / 1920), SAFE_B = H - Math.round(H * 250 / 1920), FIFTH = Math.round(H / 5);
   const _enc = (act.map && act.map.summary_polyline) || (act.virtual_map && act.virtual_map.summary_polyline);   // Zwift / MyWhoosh: the game route's shape
   const polyline = _enc ? decodePolyline(_enc) : null;
   const skipBg = !!(storyBgImage && canvas.id === 'storyCanvas');
