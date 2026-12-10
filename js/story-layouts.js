@@ -128,6 +128,28 @@ function drawLayout(canvas, act, selected, sc, layout) {
     path(i0, i1); ctx.fillStyle = withAlpha(sc.accent, 0x55); ctx.fill(); ctx.strokeStyle = sc.accent; line(i0, i1);
     return { X, Y };
   };
+  // the Peaks look for the newer chart templates: header, a small label in
+  // the template's own colour, one hero number with its unit, a sub line;
+  // returns the y under it
+  const heroHead = (label, val, unit, sub, col) => {
+    let y = headBlock(SAFE_T, sc.text, sc.muted, true) + Math.round(40 * S);
+    ctx.fillStyle = col; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText(label.toUpperCase(), P, y); ctx.letterSpacing = '0px';
+    const hs = Math.round(Math.min(120 * S, H * 0.07)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em';
+    ctx.fillText(val, P - Math.round(6 * S), y + hs * 0.95); ctx.letterSpacing = '0px';
+    if (unit) { const nw = ctx.measureText(val).width; ctx.fillStyle = sc.muted; ctx.font = F(44, 600); ctx.fillText(unit, P + nw + Math.round(12 * S), y + hs * 0.95); }
+    y += hs + Math.round(40 * S);
+    if (sub) { ctx.fillStyle = sc.muted; ctx.font = F(24, 500); ctx.fillText(sub, P, y); }
+    return y; };
+  // a stream as `cols` column averages, then smoothed over ±r columns
+  const thinS = (d, cols, r) => { const per = d.length / cols, v = [];
+    for (let c = 0; c < cols; c++) { let sm = 0, k = 0; for (let i = Math.floor(c * per); i < Math.floor((c + 1) * per); i++) { sm += d[i] || 0; k++; } v.push(k ? sm / k : 0); }
+    return r ? v.map((_, c) => { let sm = 0, k = 0; for (let d2 = -r; d2 <= r; d2++) if (v[c + d2] != null) { sm += v[c + d2]; k++; } return sm / k; }) : v; };
+  const streamOf = k => { const d = currentStreams && currentStreams[k] && currentStreams[k].data; return d && d.length > 10 ? d : null; };
+  // the chart band's bottom labels, and a note when there is nothing to draw
+  const bandEnds = (a, b) => { ctx.fillStyle = sc.muted; ctx.font = F(18, 600); ctx.textAlign = 'left'; ctx.fillText(a, P, CH_B + Math.round(28 * S)); ctx.textAlign = 'right'; ctx.fillText(b, W - P, CH_B + Math.round(28 * S)); ctx.textAlign = 'left'; };
+  const bandNote = t => { ctx.fillStyle = sc.muted; ctx.font = F(24, 600); ctx.textAlign = 'center'; ctx.fillText(t, W / 2, CH_B - Math.round(40 * S)); ctx.textAlign = 'left'; };
+  const hClock = t => Math.floor(t / 3600) + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0');
+
   // clock-style duration: 32:31 or 1:05:12
   const clockT = t => { t = Math.round(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s2 = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + s2 : m + ':' + s2; };
 
@@ -411,7 +433,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
   // down so its top margin P lands on SAFE_T (9.6%), with H shortened by the
   // same amount so its bottom margin still ends at ~96%; fills that start at
   // the top edge are stretched back up over the strip the move uncovers.
-  const GRID = ['gauge', 'chrono', 'record', 'pixel', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'];
+  const GRID = ['gauge', 'chrono', 'record', 'pixel', 'heart', 'cadence', 'speed', 'slope', 'drift', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'];
   const DY = layout === 'custom' || GRID.includes(layout) ? 0 : SAFE_T - P;
   // Hide Top: a chart template keeps only its bottom part (chart, stats, foot)
   // and leaves the rest of the card to the photo
@@ -3394,6 +3416,136 @@ function drawLayout(canvas, act, selected, sc, layout) {
       ctx.font = `500 ${Math.round(24 * S)}px "SF Mono",Menlo,Consolas,monospace`; ctx.fillStyle = sc.text;
       ctx.textAlign = px > W * 0.72 ? 'right' : px < W * 0.28 ? 'left' : 'center';
       ctx.fillText(tag, px, Y(vals[Math.min(cols - 1, bj)]) - Math.round(22 * S));
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* HEART: the ride's heart rate, each column filled in its HR zone's
+       colour (Strava's zones, else % of the highest max HR seen). */
+    case 'heart': {
+      if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+      const col = '#ff4d6d', hr = streamOf('heartrate'), on = hr ? hr.filter(v => v > 0) : [];
+      const avg = act.average_heartrate || (on.length ? on.reduce((a, b) => a + b, 0) / on.length : 0), mx = act.max_heartrate || (on.length ? Math.max(...on) : 0);
+      const y = heroHead('Avg heart rate', avg ? Math.round(avg) + '' : '–', avg ? 'bpm' : '', mx ? 'max ' + Math.round(mx) + ' bpm' : '', col);
+      if (hr && on.length > 10 && !hideRoute) {
+        const cols = 180, v = thinS(hr, cols, 2), lo = Math.min(...on) * 0.95, hi = Math.max(...v), cTop = Math.max(y + Math.round(60 * S), CH_T), cH = CH_B - cTop, cw = (W - P * 2) / cols;
+        const Y = b => CH_B - Math.max(0, (b - lo) / ((hi - lo) || 1)) * cH;
+        v.forEach((b, c) => { const z = typeof hrZoneFor === 'function' ? hrZoneFor(b) : null; ctx.fillStyle = withAlpha(z ? z.color : col, 0xb0); ctx.fillRect(P + c * cw, Y(b), cw + 0.6, CH_B - Y(b)); });
+        ctx.strokeStyle = sc.text; ctx.lineWidth = Math.max(1, Math.round(2.5 * S)); ctx.lineJoin = 'round'; ctx.beginPath();
+        v.forEach((b, c) => c ? ctx.lineTo(P + (c + 0.5) * cw, Y(b)) : ctx.moveTo(P + 0.5 * cw, Y(b))); ctx.stroke();
+        const tm = streamOf('time'); bandEnds('0:00', hClock(tm ? tm[tm.length - 1] : act.elapsed_time || 0));
+      } else bandNote('No heart-rate data on this activity');
+      rewindStats(ST_Y);
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* CADENCE: how the ride's pedalling spread out, seconds in each 5-rpm
+       band from 40 to 130, the most used band lit; coasting reported apart. */
+    case 'cadence': {
+      if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+      const col = '#2dd4bf', cad = streamOf('cadence'), tm = streamOf('time');
+      const secs = cad && typeof pcSeconds === 'function' ? pcSeconds(cad, tm) : cad;
+      const spin = secs ? Array.from(secs).filter(v => v > 0) : [], avg = spin.length ? spin.reduce((a, b) => a + b, 0) / spin.length : 0;
+      const coast = secs && secs.length ? Math.round((secs.length - spin.length) / secs.length * 100) : 0;
+      const y = heroHead('Avg cadence', avg ? Math.round(avg) + '' : '–', avg ? 'rpm' : '', spin.length ? 'Coasting ' + coast + '% of the ride' : '', col);
+      if (spin.length > 30 && !hideRoute) {
+        const B0 = 40, B = 5, nb = 18, bins = new Array(nb).fill(0); spin.forEach(v => { bins[Math.max(0, Math.min(nb - 1, Math.floor((v - B0) / B)))]++; });
+        const top = bins.indexOf(Math.max(...bins)), mx = bins[top] || 1, cTop = Math.max(y + Math.round(80 * S), CH_T), cH = CH_B - cTop - Math.round(30 * S);
+        const gap = Math.round(8 * S), bw = (W - P * 2 - gap * (nb - 1)) / nb;
+        bins.forEach((c, i) => { const h = Math.max(Math.round(4 * S), c / mx * cH), x = P + i * (bw + gap);
+          ctx.fillStyle = i === top ? col : withAlpha(col, 0x55); ctx.beginPath(); ctx.roundRect(x, CH_B - h, bw, h, Math.min(Math.round(8 * S), bw / 2)); ctx.fill(); });
+        const tx = P + top * (bw + gap) + bw / 2; ctx.fillStyle = sc.text; ctx.font = F(22, 800); ctx.textAlign = tx > W * 0.75 ? 'right' : tx < W * 0.25 ? 'left' : 'center';
+        ctx.fillText((B0 + top * B) + '–' + (B0 + top * B + B) + ' rpm', tx, CH_B - cH - Math.round(12 * S));
+        ctx.fillStyle = sc.muted; ctx.font = F(18, 600); ctx.textAlign = 'center';
+        [60, 80, 100, 120].forEach(r => ctx.fillText(String(r), P + (r - B0) / B * (bw + gap) - gap / 2, CH_B + Math.round(28 * S)));
+      } else bandNote('No cadence data on this activity');
+      rewindStats(ST_Y);
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* SPEED: the ride's speed as a filled area with the average dashed
+       across it and the top (smoothed, so no GPS spike) marked. */
+    case 'speed': {
+      if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+      const col = '#38bdf8', sp = streamOf('velocity_smooth'), virt = typeof isVirtual === 'function' && isVirtual(act);
+      const avg = act.average_speed || 0, cols = 180, v = sp ? thinS(sp, cols, 2) : null, top = v ? Math.max(...v) : 0;
+      const y = heroHead('Avg speed', avg ? kmh(avg) + '' : '–', avg ? speedUnit() : '', top && !virt ? 'top ' + kmh(top) + ' ' + speedUnit() + ' held for a stretch' : virt ? 'Virtual ride' : '', col);
+      if (v && top > 0 && !hideRoute) {
+        const cTop = Math.max(y + Math.round(70 * S), CH_T), cH = CH_B - cTop, X = c => P + c / (cols - 1) * (W - P * 2), Y = b => CH_B - b / (top * 1.05) * cH;
+        const g = ctx.createLinearGradient(0, cTop, 0, CH_B); g.addColorStop(0, withAlpha(col, 0x88)); g.addColorStop(1, withAlpha(col, 0x08));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(X(0), CH_B); v.forEach((b, c) => ctx.lineTo(X(c), Y(b))); ctx.lineTo(X(cols - 1), CH_B); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, Math.round(3.5 * S)); ctx.lineJoin = 'round'; ctx.beginPath(); v.forEach((b, c) => c ? ctx.lineTo(X(c), Y(b)) : ctx.moveTo(X(c), Y(b))); ctx.stroke();
+        if (avg) { const ay = Y(avg); ctx.strokeStyle = sc.text; ctx.lineWidth = Math.max(1, Math.round(2 * S)); ctx.setLineDash([Math.round(8 * S), Math.round(8 * S)]);
+          ctx.beginPath(); ctx.moveTo(P, ay); ctx.lineTo(W - P, ay); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = sc.text; ctx.font = F(17, 700); ctx.textAlign = 'right'; ctx.fillText('avg', W - P, ay - Math.round(8 * S)); }
+        const ti = v.indexOf(top), tx = X(ti); ctx.fillStyle = sc.text; ctx.beginPath(); ctx.arc(tx, Y(top), Math.round(8 * S), 0, Math.PI * 2); ctx.fill();
+        ctx.font = F(20, 800); ctx.textAlign = tx > W * 0.75 ? 'right' : tx < W * 0.25 ? 'left' : 'center'; ctx.fillText(kmh(top) + ' ' + speedUnit(), tx, Y(top) - Math.round(16 * S));
+        const tm = streamOf('time'); bandEnds('0:00', hClock(tm ? tm[tm.length - 1] : act.elapsed_time || 0));
+      } else bandNote('No speed data on this activity');
+      rewindStats(ST_Y);
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* SLOPE: the elevation profile with every stretch filled by its
+       gradient, green on the flat to deep red on the steep, descents grey;
+       the steepest 200 m is called out. */
+    case 'slope': {
+      if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+      const alt = streamOf('altitude'), dst = streamOf('distance'), ok = alt && dst && alt.length === dst.length;
+      const gCol = g => g < -1 ? withAlpha(sc.muted, 0x70) : g < 3 ? '#22c55e' : g < 6 ? '#eab308' : g < 9 ? '#f97316' : g < 12 ? '#ef4444' : '#9f1239';
+      let steep = 0;
+      // steepest 200 m on altitude smoothed over ±5 samples, so one bad reading can't spike it
+      const sa = ok ? alt.map((_, i) => { let a = 0, n2 = 0; for (let d2 = -5; d2 <= 5; d2++) if (alt[i + d2] != null) { a += alt[i + d2]; n2++; } return a / n2; }) : null;
+      if (ok) for (let i = 0, j = 0; i < sa.length; i++) { while (j < sa.length - 1 && dst[j] - dst[i] < 200) j++; if (dst[j] - dst[i] >= 190) steep = Math.max(steep, (sa[j] - sa[i]) / (dst[j] - dst[i]) * 100); }
+      const gain = act.total_elevation_gain || 0;
+      const y = heroHead('Elevation gain', Math.round(elevVal(gain)).toLocaleString(), elevUnit(), steep ? 'steepest 200 m at ' + steep.toFixed(1) + '%' : '', '#eab308');
+      if (ok && !hideRoute) {
+        const cols = 160, tot = dst[dst.length - 1] || 1, prof = []; let k = 0;
+        for (let c = 0; c <= cols; c++) { const d = tot * c / cols; while (k < dst.length - 1 && dst[k] < d) k++; prof.push(alt[k]); }
+        const sm = prof.map((_, c) => { let a = 0, n2 = 0; for (let d2 = -2; d2 <= 2; d2++) if (prof[c + d2] != null) { a += prof[c + d2]; n2++; } return a / n2; });
+        const lo = Math.min(...sm), hi = Math.max(...sm), cTop = Math.max(y + Math.round(70 * S), CH_T), cH = CH_B - cTop, X = c => P + c / cols * (W - P * 2), Y = e => CH_B - (e - lo) / ((hi - lo) || 1) * cH * 0.95;
+        for (let c = 0; c < cols; c++) { const g = (sm[c + 1] - sm[c]) / (tot / cols) * 100;
+          ctx.fillStyle = gCol(g); ctx.beginPath(); ctx.moveTo(X(c), CH_B); ctx.lineTo(X(c), Y(sm[c])); ctx.lineTo(X(c + 1) + 0.6, Y(sm[c + 1])); ctx.lineTo(X(c + 1) + 0.6, CH_B); ctx.closePath(); ctx.fill(); }
+        // gradient key above the chart
+        const key = [['<3%', '#22c55e'], ['3–6', '#eab308'], ['6–9', '#f97316'], ['9–12', '#ef4444'], ['12+', '#9f1239']]; let kx = W - P; ctx.font = F(17, 700); ctx.textAlign = 'right';
+        key.slice().reverse().forEach(([t, c2]) => { ctx.fillStyle = sc.muted; ctx.fillText(t, kx, cTop - Math.round(14 * S)); kx -= ctx.measureText(t).width + Math.round(8 * S);
+          ctx.fillStyle = c2; ctx.fillRect(kx - Math.round(14 * S), cTop - Math.round(28 * S), Math.round(14 * S), Math.round(14 * S)); kx -= Math.round(30 * S); });
+        bandEnds('0', fmtD(tot));
+      } else bandNote('No elevation data on this activity');
+      rewindStats(ST_Y);
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* DRIFT: aerobic decoupling, as intervals.icu reports it (Pw:HR):
+       power per heartbeat in the first half of the ride against the second,
+       over the seconds spent pedalling (coasting would only flatter it).
+       Under 5% reads as a well-built aerobic base. Power and HR are drawn
+       on their own scales with the halfway mark between them. */
+    case 'drift': {
+      if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+      const pCol = '#a78bfa', hCol = '#fb7185', w = powerSecs(), hr0 = streamOf('heartrate'), tm = streamOf('time');
+      const hr = hr0 && typeof pcSeconds === 'function' ? pcSeconds(hr0, tm) : null;
+      let dec = null, r1 = 0, r2 = 0;
+      if (w && hr) { const n = Math.min(w.length, hr.length), half = Math.floor(n / 2), ratio = (a, b) => { let ps = 0, hs = 0, k = 0; for (let i = a; i < b; i++) if (hr[i] > 0 && w[i] > 0) { ps += w[i]; hs += hr[i]; k++; } return k && hs ? ps / hs : 0; };
+        r1 = ratio(0, half); r2 = ratio(half, n); if (r1 && r2) dec = (r1 - r2) / r1 * 100; }
+      const y = heroHead('Pw:HR decoupling', dec == null ? '–' : dec.toFixed(1), dec == null ? '' : '%',
+        dec == null ? '' : (Math.abs(dec) < 5 ? 'Under 5%: a steady aerobic ride' : 'Over 5%: heart rate drifted up against power') + ' · ' + r1.toFixed(2) + ' → ' + r2.toFixed(2) + ' W/bpm', pCol);
+      if (dec != null && !hideRoute) {
+        const cols = 160, cTop = Math.max(y + Math.round(80 * S), CH_T), cH = CH_B - cTop, X = c => P + c / (cols - 1) * (W - P * 2);
+        const line = (d, c2) => { const v = thinS(d, cols, 3), s2 = v.filter(x => x > 0).sort((a, b) => a - b), lo = s2[Math.floor(s2.length * 0.02)] || 0, hi = s2[Math.ceil(s2.length * 0.98) - 1] || 1;
+          ctx.strokeStyle = c2; ctx.lineWidth = Math.max(1, Math.round(3.5 * S)); ctx.lineJoin = 'round'; ctx.beginPath();
+          v.forEach((b, c) => { const yy = CH_B - Math.min(1, Math.max(0, (b - lo) / ((hi - lo) || 1))) * cH * 0.92; c ? ctx.lineTo(X(c), yy) : ctx.moveTo(X(c), yy); }); ctx.stroke(); };
+        ctx.fillStyle = withAlpha(sc.muted, 0x14); ctx.fillRect(W / 2, cTop, W / 2 - P, cH);
+        ctx.strokeStyle = sc.muted; ctx.lineWidth = Math.max(1, Math.round(2 * S)); ctx.setLineDash([Math.round(8 * S), Math.round(8 * S)]); ctx.beginPath(); ctx.moveTo(W / 2, cTop - Math.round(10 * S)); ctx.lineTo(W / 2, CH_B); ctx.stroke(); ctx.setLineDash([]);
+        line(Array.from(w), pCol); line(Array.from(hr), hCol);
+        ctx.font = F(18, 700); ctx.textAlign = 'left'; ctx.fillStyle = pCol; ctx.fillText('● Power', P, cTop - Math.round(14 * S)); ctx.fillStyle = hCol; ctx.fillText('● Heart rate', P + Math.round(120 * S), cTop - Math.round(14 * S));
+        ctx.fillStyle = sc.muted; ctx.textAlign = 'center'; ctx.fillText('1st half', P + (W / 2 - P) / 2, CH_B + Math.round(28 * S)); ctx.fillText('2nd half', W / 2 + (W / 2 - P) / 2, CH_B + Math.round(28 * S));
+      } else bandNote(!act.device_watts ? 'Needs power and heart rate' : 'Loading power and heart rate…');
+      rewindStats(ST_Y);
       ctx.textAlign = 'left';
       break;
     }

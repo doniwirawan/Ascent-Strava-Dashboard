@@ -220,5 +220,10 @@ const LAYOUTS = [
   { id: 'bib', name: 'Bib' },
   { id: 'besteffort', name: 'Best Effort' },
   { id: 'topclimb', name: 'Top Climb' },
+  { id: 'heart', name: 'Heart' },
+  { id: 'cadence', name: 'Cadence' },
+  { id: 'speed', name: 'Speed' },
+  { id: 'slope', name: 'Slope' },
+  { id: 'drift', name: 'Drift' },
 
 ];
