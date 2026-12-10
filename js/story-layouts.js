@@ -411,7 +411,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
   // down so its top margin P lands on SAFE_T (9.6%), with H shortened by the
   // same amount so its bottom margin still ends at ~96%; fills that start at
   // the top edge are stretched back up over the strip the move uncovers.
-  const DY = ['custom', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb'].includes(layout) ? 0 : SAFE_T - P;
+  const DY = ['custom', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'].includes(layout) ? 0 : SAFE_T - P;
   if (DY) { ctx.save(); ctx.translate(0, DY); H -= DY;
     const fill = CanvasRenderingContext2D.prototype.fillRect;
     ctx.fillRect = function (x, y, w, h) { if (y <= 0 && y + h > 0) { h += y + DY; y = -DY; } return fill.call(this, x, y, w, h); }; }
@@ -1056,168 +1056,47 @@ function drawLayout(canvas, act, selected, sc, layout) {
 
     /* 15. NIGHT RUN — frosted glass card, waveform charts, bar splits */
     case 'nightrun': {
-      // ── background — scheme-derived ──
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-
-      // seeded waveform helper
-      function wave(wx, wy, ww, wh, seed, col, lw) {
-        const pts = 90, amp = wh * 0.42;
-        ctx.beginPath();
-        for (let i = 0; i <= pts; i++) {
-          const t = i / pts;
-          const nx = wx + ww * t;
-          const ny = wy + wh / 2
-            + Math.sin(t * 6.3 + seed) * amp * 0.38
-            + Math.sin(t * 14 + seed * 1.7) * amp * 0.26
-            + Math.sin(t * 28 + seed * 3.1) * amp * 0.14
-            + Math.sin(t * 52 + seed * 5.3) * amp * 0.08;
-          i === 0 ? ctx.moveTo(nx, ny) : ctx.lineTo(nx, ny);
-        }
-        ctx.strokeStyle = col;
-        ctx.lineWidth = lw * S;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-      }
-
-      // bar chart helper (simulated splits)
-      function bars(bx, by, bw, bh, count, seed, col) {
-        const gap = Math.round(6 * S), bW = (bw - gap * (count - 1)) / count;
-        for (let i = 0; i < count; i++) {
-          const h2 = bh * (0.4 + 0.5 * Math.abs(Math.sin(i * 1.9 + seed) + (Math.cos(i * 2.7 + seed * 0.8)) * 0.3));
-          const rx = bx + i * (bW + gap), ry = by + bh - h2;
-          ctx.fillStyle = col;
-          ctx.beginPath(); ctx.roundRect(rx, ry, bW, h2, Math.round(3 * S)); ctx.fill();
-        }
-      }
-
-      const seed = (act.id || 12345) % 100;
-
-      // frosted card bounds
-      const cardX = Math.round(52 * S), cardW = W - cardX * 2;
-      const cardY = Math.round(90 * S), cardH = H - cardY * 2;
-      const cx = cardX + Math.round(28 * S), cInnerW = cardW - Math.round(56 * S);
-      let cy3 = cardY + Math.round(36 * S);
-
-      // top row — logo
-      if (!hideLogo) {
-        const lx = cardX + cardW - Math.round(32 * S), ly = cy3 + Math.round(13 * S);
-        ctx.fillStyle = sc.accent;
-        ctx.font = `900 ${Math.round(16 * S)}px -apple-system,sans-serif`;
-        ctx.textAlign = 'right';
-        ctx.letterSpacing = '-1px';
-        ctx.fillText('S', lx, ly);
-      }
-      cy3 += Math.round(44 * S);
-
-      // activity name
-      const nm2 = act.name || 'Activity';
-      let nfs = Math.round(46 * S);
-      ctx.font = `900 ${nfs}px -apple-system,sans-serif`;
-      while (nfs > Math.round(22 * S) && ctx.measureText(nm2).width > cInnerW) {
-        nfs -= Math.max(1, Math.round(2 * S));
-        ctx.font = `900 ${nfs}px -apple-system,sans-serif`;
-      }
-      if (!hideTitle) {
-        ctx.fillStyle = sc.text;
-        ctx.textAlign = 'left';
-        ctx.letterSpacing = '-1px';
-        ctx.fillText(nm2, cx, cy3);
-        cy3 += nfs + Math.round(6 * S);
-      }
-
-      // location / date line
-      if (!hideDate) {
-        const loc2 = [act.location_city, act.location_state, act.location_country].filter(Boolean).join(', ')
-          || (act.start_latlng && act.start_latlng.length ? `${act.start_latlng[0].toFixed(2)}, ${act.start_latlng[1].toFixed(2)}` : '');
-        const locStr = loc2 || (act.start_date ? fmtDt(act.start_date) : '');
-        if (locStr) {
-          ctx.fillStyle = sc.muted;
-          ctx.font = `400 ${Math.round(20 * S)}px -apple-system,sans-serif`;
-          ctx.letterSpacing = '0';
-          ctx.textAlign = 'left';
-          ctx.fillText(locStr, cx, cy3 + Math.round(22 * S));
-          cy3 += Math.round(36 * S);
-        }
-      }
-      cy3 += Math.round(16 * S);
-
-      // stat rows
-      const nrStats = selected.length > 0 ? selected : [];
-      const STAT_STREAM_MAP = {
-        average_speed: 'velocity_smooth',
-        max_speed: 'velocity_smooth',
-        average_heartrate: 'heartrate',
-        max_heartrate: 'heartrate',
-        average_cadence: 'cadence',
-        total_elevation_gain: 'altitude',
-        // power stats graph the ride's 30-s power (story-ui.js fetchStreams)
-        average_watts: 'watts_smooth', norm_power: 'watts_smooth', max_watts: 'watts_smooth',
-        w_per_kg: 'watts_smooth', intensity: 'watts_smooth', tss: 'watts_smooth', kilojoules: 'watts_smooth',
-      };
-
-      // 🔹 CONSISTENT DIVIDER CONFIG
-      const dividerHeight = Math.round(1.5 * S); // thickness
-      const dividerGap = Math.round(14 * S);     // spacing after each stat
-
-      nrStats.forEach((s, i) => {
-        const { num, unit } = statVal(s, act);
-        const streamKey = STAT_STREAM_MAP[s.key];
-        const streamData = streamKey && currentStreams && currentStreams[streamKey] && currentStreams[streamKey].data;
-        const hasChart = !!(streamData && streamData.length > 1);
-
-        // label
-        ctx.fillStyle = sc.muted;
-        ctx.font = `700 ${Math.round(11 * S)}px -apple-system,sans-serif`;
-        ctx.textAlign = 'left';
-        ctx.letterSpacing = '0.06em';
-        ctx.fillText(s.label.toUpperCase(), cx, cy3 + Math.round(14 * S));
-        cy3 += Math.round(20 * S);
-
-        // value
-        let vfs2 = Math.round(44 * S);
-        ctx.font = `900 ${vfs2}px -apple-system,sans-serif`;
-        const disp = num + (unit ? ' ' + unit : '');
-        while (vfs2 > Math.round(18 * S) && ctx.measureText(disp).width > cInnerW * 0.9) {
-          vfs2 -= Math.max(1, Math.round(2 * S));
-          ctx.font = `900 ${vfs2}px -apple-system,sans-serif`;
-        }
-        ctx.fillStyle = sc.text;
-        ctx.textAlign = 'left';
-        ctx.letterSpacing = '-1px';
-        ctx.fillText(disp, cx, cy3 + vfs2);
-        cy3 += vfs2 + Math.round(8 * S);
-
-        // inline chart
-        if (hasChart) {
-          const miniH = Math.round(40 * S);
-          drawAreaChart(ctx, streamData, cx, cy3, cInnerW, miniH, sc.accent, Math.round(2 * S));
-          const dmin = Math.min(...streamData), dmax = Math.max(...streamData);
-          ctx.fillStyle = sc.muted;
-          ctx.font = `600 ${Math.round(10 * S)}px -apple-system,sans-serif`;
-          ctx.letterSpacing = '0';
-          if (streamKey === 'altitude') {
-            ctx.textAlign = 'left'; ctx.fillText(Math.round(elevVal(dmin)) + elevUnit(), cx, cy3 + miniH + Math.round(13 * S));
-            ctx.textAlign = 'right'; ctx.fillText(Math.round(elevVal(dmax)) + elevUnit(), cx + cInnerW, cy3 + miniH + Math.round(13 * S));
-          } else if (streamKey === 'velocity_smooth') {
-            ctx.textAlign = 'right'; ctx.fillText(kmh(dmax) + ' ' + speedUnit() + ' max', cx + cInnerW, cy3 + miniH + Math.round(13 * S));
-          } else if (streamKey === 'heartrate') {
-            ctx.textAlign = 'left'; ctx.fillText(Math.round(dmin) + ' bpm', cx, cy3 + miniH + Math.round(13 * S));
-            ctx.textAlign = 'right'; ctx.fillText(Math.round(dmax) + ' bpm max', cx + cInnerW, cy3 + miniH + Math.round(13 * S));
-          } else if (streamKey === 'cadence') {
-            ctx.textAlign = 'right'; ctx.fillText(Math.round(dmax) + ' rpm peak', cx + cInnerW, cy3 + miniH + Math.round(13 * S));
-          } else if (streamKey === 'watts_smooth') {
-            ctx.textAlign = 'right'; ctx.fillText(Math.round(dmax) + ' W best 30 s', cx + cInnerW, cy3 + miniH + Math.round(13 * S));
-          }
-          cy3 += miniH + Math.round(18 * S);
-        }
-
-        // ── divider: bottom border for EVERY stat ──
-        ctx.fillStyle = sc.div;
-        ctx.fillRect(cx, Math.round(cy3), cInnerW, dividerHeight);
-        cy3 += dividerGap;
-      });
-
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
+      // the ride as intervals.icu draws an activity: elevation as a grey fill
+      // behind, each ticked stat that has a stream as its own coloured line on
+      // its own scale, all on one time axis; the stats row is the legend
+      const STREAM = { average_speed: 'velocity_smooth', max_speed: 'velocity_smooth', average_heartrate: 'heartrate', max_heartrate: 'heartrate', average_cadence: 'cadence',
+        average_watts: 'watts_smooth', norm_power: 'watts_smooth', max_watts: 'watts_smooth', w_per_kg: 'watts_smooth', intensity: 'watts_smooth', tss: 'watts_smooth', kilojoules: 'watts_smooth' };
+      const COL = { watts_smooth: '#b07cff', heartrate: '#ff5a5f', cadence: '#f5b82e', velocity_smooth: '#3fa7ff' };
+      const data = k => { const d = currentStreams && currentStreams[k] && currentStreams[k].data; return d && d.length > 1 ? d : null; };
+      const hero = selected[0], rest = selected.slice(1, 5);
+      if (hero) { const { num, unit } = statVal(hero, act); y += Math.round(40 * S);
+        ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText(hero.label.toUpperCase(), P, y); ctx.letterSpacing = '0px';
+        const hs = Math.round(Math.min(120 * S, H * 0.07)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em';
+        ctx.fillText(num, P - Math.round(6 * S), y + hs * 0.95); ctx.letterSpacing = '0px';
+        if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(44, 600); ctx.fillText(unit, P + nw + Math.round(12 * S), y + hs * 0.95); }
+        y += hs + Math.round(40 * S); }
+      const cX = P, cW = W - P * 2, cTop = Math.max(y + Math.round(60 * S), CH_T), cBot = CH_B, cH = cBot - cTop;
+      const cols = 160, thin = d => { const per = d.length / cols, o = []; for (let c = 0; c < cols; c++) { let sm = 0, k = 0; for (let i2 = Math.floor(c * per); i2 < Math.floor((c + 1) * per); i2++) { sm += d[i2] || 0; k++; } o.push(k ? sm / k : 0); } return o; };
+      const lines = [...new Set(selected.slice(0, 5).map(st => STREAM[st.key]).filter(k => k && data(k)))];
+      const alt = data('altitude');
+      if (!hideRoute && (alt || lines.length)) {
+        if (alt) { const v = thin(alt), lo = Math.min(...v), hi = Math.max(...v);
+          ctx.fillStyle = withAlpha(sc.muted, 0x40); ctx.beginPath(); ctx.moveTo(cX, cBot);
+          v.forEach((a, c) => ctx.lineTo(cX + c / (cols - 1) * cW, cBot - (a - lo) / ((hi - lo) || 1) * cH * 0.9)); ctx.lineTo(cX + cW, cBot); ctx.closePath(); ctx.fill(); }
+        lines.forEach(k => { const raw = thin(data(k)), v = raw.map((_, c) => { let sm = 0, n2 = 0; for (let d = -3; d <= 3; d++) if (raw[c + d] != null) { sm += raw[c + d]; n2++; } return sm / n2; }), sorted = v.filter(x => x > 0).sort((a, b) => a - b);
+          const lo = sorted[Math.floor(sorted.length * 0.02)] || 0, hi = sorted[Math.ceil(sorted.length * 0.98) - 1] || 1;
+          ctx.strokeStyle = COL[k]; ctx.lineWidth = Math.max(1, Math.round(3 * S)); ctx.lineJoin = 'round'; ctx.beginPath();
+          v.forEach((a, c) => { const yy = cBot - Math.min(1, Math.max(0, (a - lo) / ((hi - lo) || 1))) * cH * 0.95, xx = cX + c / (cols - 1) * cW; c ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); }); ctx.stroke(); });
+        ctx.fillStyle = withAlpha(sc.muted, 0x66); ctx.fillRect(cX, cBot, cW, Math.max(1, Math.round(2 * S)));
+        const tm = data('time'), end = tm ? tm[tm.length - 1] : (act.elapsed_time || 0), clk = t => Math.floor(t / 3600) + ':' + String(Math.floor(t % 3600 / 60)).padStart(2, '0');
+        ctx.fillStyle = sc.muted; ctx.font = F(18, 600); ctx.textAlign = 'left'; ctx.fillText('0:00', cX, cBot + Math.round(28 * S)); ctx.textAlign = 'right'; ctx.fillText(clk(end), cX + cW, cBot + Math.round(28 * S));
+      } else if (polyline && polyline.length > 1 && !hideRoute) drawRoute(ctx, polyline, cX, cTop, cW, cH, sc.accent, Math.round(6 * S));
+      // the legend row: a dot in the line's colour before each stat that is drawn
+      if (rest.length) { const cw = (W - P * 2) / rest.length, yb = ST_Y, dot = Math.round(8 * S);
+        rest.forEach((st, i) => { const { num, unit } = statVal(st, act), x = P + i * cw, k = STREAM[st.key], on = k && lines.includes(k) && !hideRoute;
+          if (on) { ctx.fillStyle = COL[k]; ctx.beginPath(); ctx.arc(x + dot, yb - Math.round(66 * S), dot, 0, Math.PI * 2); ctx.fill(); }
+          ctx.textAlign = 'left'; ctx.fillStyle = sc.text; ctx.font = F(24, 500); ctx.fillText(st.label, x + (on ? dot * 2 + Math.round(8 * S) : 0), yb - Math.round(58 * S));
+          let vf = Math.round(48 * S); ctx.font = `800 ${vf}px -apple-system,sans-serif`; while (vf > Math.round(14 * S) && ctx.measureText(num + (unit ? ' ' + unit : '')).width > cw * 0.92) { vf--; ctx.font = `800 ${vf}px -apple-system,sans-serif`; }
+          ctx.fillStyle = sc.text; ctx.fillText(num, x, yb);
+          if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(24, 600); ctx.fillText(' ' + unit, x + nw, yb); } }); }
+      ctx.textAlign = 'left';
       break;
     }
 
@@ -2178,7 +2057,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
        labelled rows would be unreadable at 1080x1920. */
     case 'splits': {
       if (sc.card !== 'transparent') { ctx.fillStyle = sc.card; ctx.fillRect(0, 0, W, H); }
-      title(P, Math.round(130 * S), W - P * 2, 54);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
 
       // Prefer miles when the dashboard is in imperial and Strava sent them.
       const rawSplits = (useImperial && Array.isArray(act.splits_standard) && act.splits_standard.length)
@@ -2186,11 +2065,10 @@ function drawLayout(canvas, act, selected, sc, layout) {
         : (Array.isArray(act.splits_metric) ? act.splits_metric : []);
       const sp = rawSplits.filter(s => s && (s.moving_time || s.elapsed_time) > 0);
 
-      const topY = Math.round(280 * S);
       if (!sp.length) {
-        ctx.fillStyle = sc.muted; ctx.textAlign = 'center'; ctx.font = F(30, 500); ctx.letterSpacing = '0';
-        ctx.fillText('No split data for this activity', W / 2, Math.round(H * 0.46));
-        ctx.textAlign = 'left';
+        ctx.fillStyle = sc.muted; ctx.textAlign = 'center'; ctx.font = F(26, 500); ctx.letterSpacing = '0';
+        ctx.fillText('No split data for this activity', W / 2, CH_B);
+        rewindStats(ST_Y); ctx.textAlign = 'left';
         break;
       }
 
@@ -2211,103 +2089,29 @@ function drawLayout(canvas, act, selected, sc, layout) {
       const perfLabel = s => running ? '' : (kmh(spdOf(s)) + ' ' + speedUnit());
 
       const speeds = sp.map(spdOf);
-      const fastest = Math.max.apply(null, speeds);
-      const slowest = Math.min.apply(null, speeds);
-      const span = Math.max(fastest - slowest, 0.0001);
-      const bestIdx = speeds.indexOf(fastest);
-
-      ctx.letterSpacing = '0.14em';
-      ctx.fillStyle = sc.accent; ctx.font = `700 ${Math.round(20 * S)}px -apple-system,sans-serif`;
-      ctx.textAlign = 'left';
-      ctx.fillText('SPLITS PER ' + unitLbl, P, topY);
-      ctx.letterSpacing = '0';
-
-      const listY = topY + Math.round(44 * S);
-      const listH = H - listY - Math.round(190 * S);
-      const innerW = W - P * 2;
-
-      if (sp.length <= 12) {
-        // ── Labelled rows: index · bar · speed · time ──
-        const rH = Math.min(Math.round(150 * S), listH / sp.length);
-        // Centre the block so a short list doesn't leave the card bottom-heavy.
-        const listTop = listY + Math.max(0, (listH - rH * sp.length) / 2);
-        const barX = P + Math.round(78 * S);
-        const barW = innerW * 0.42;
-        sp.forEach((s, i) => {
-          const y = listTop + i * rH;
-          const best = i === bestIdx;
-          const col = best ? sc.accent : sc.text;
-          const mid = y + rH * 0.52;
-
-          ctx.textAlign = 'left';
-          ctx.fillStyle = withAlpha(sc.muted, 200);
-          ctx.font = `700 ${Math.round(30 * S)}px -apple-system,sans-serif`;
-          ctx.fillText(String(i + 1), P, mid);
-
-          // Bar length maps slowest→fastest onto 22%→100% so differences read.
-          const frac = 0.22 + 0.78 * ((spdOf(s) - slowest) / span);
-          const bh = Math.round(16 * S);
-          ctx.fillStyle = withAlpha(sc.text, 38);
-          ctx.fillRect(barX, mid - bh / 2, barW, bh);
-          ctx.fillStyle = col;
-          ctx.fillRect(barX, mid - bh / 2, Math.max(bh, barW * frac), bh);
-
-          ctx.textAlign = 'right';
-          ctx.fillStyle = col;
-          ctx.font = `800 ${Math.round(38 * S)}px -apple-system,sans-serif`;
-          ctx.fillText(clock(secsOf(s)), W - P, mid);
-          const sub = perfLabel(s);
-          if (sub) {
-            ctx.fillStyle = withAlpha(sc.muted, 210);
-            ctx.font = `600 ${Math.round(23 * S)}px -apple-system,sans-serif`;
-            ctx.fillText(sub, W - P - Math.round(180 * S), mid);
-          }
-        });
-      } else {
-        // ── Column chart: one bar per split, fastest and slowest called out ──
-        // Leave room under the chart for the fastest/slowest callouts.
-        const chartH = Math.min(listH - Math.round(200 * S), Math.round(1120 * S));
-        const gap = sp.length > 40 ? Math.max(1, Math.round(2 * S)) : Math.round(6 * S);
-        const cW = (innerW - gap * (sp.length - 1)) / sp.length;
-        const baseY = listY + chartH;
-        sp.forEach((s, i) => {
-          const frac = 0.18 + 0.82 * ((spdOf(s) - slowest) / span);
-          const bh = Math.max(Math.round(4 * S), chartH * frac);
-          ctx.fillStyle = i === bestIdx ? sc.accent : withAlpha(sc.text, 120);
-          ctx.fillRect(P + i * (cW + gap), baseY - bh, Math.max(1, cW), bh);
-        });
-        ctx.fillStyle = withAlpha(sc.muted, 170);
-        ctx.font = `600 ${Math.round(22 * S)}px -apple-system,sans-serif`;
-        ctx.textAlign = 'left';
-        ctx.fillText('1', P, baseY + Math.round(38 * S));
-        ctx.textAlign = 'right';
-        ctx.fillText(String(sp.length), W - P, baseY + Math.round(38 * S));
-
-        const sumY = baseY + Math.round(110 * S);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = sc.accent; ctx.font = `800 ${Math.round(34 * S)}px -apple-system,sans-serif`;
-        ctx.fillText(running ? clock(secsOf(sp[bestIdx])) : perfLabel(sp[bestIdx]), P, sumY);
-        ctx.fillStyle = withAlpha(sc.muted, 200); ctx.font = `600 ${Math.round(21 * S)}px -apple-system,sans-serif`;
-        ctx.letterSpacing = '0.1em';
-        ctx.fillText('FASTEST ' + unitLbl + ' (#' + (bestIdx + 1) + ')', P, sumY + Math.round(32 * S));
-        ctx.letterSpacing = '0';
-
-        const avgIdx = speeds.indexOf(slowest);
-        ctx.textAlign = 'right';
-        ctx.fillStyle = sc.text; ctx.font = `800 ${Math.round(34 * S)}px -apple-system,sans-serif`;
-        ctx.fillText(running ? clock(secsOf(sp[avgIdx])) : perfLabel(sp[avgIdx]), W - P, sumY);
-        ctx.fillStyle = withAlpha(sc.muted, 200); ctx.font = `600 ${Math.round(21 * S)}px -apple-system,sans-serif`;
-        ctx.letterSpacing = '0.1em';
-        ctx.fillText('SLOWEST ' + unitLbl + ' (#' + (avgIdx + 1) + ')', W - P, sumY + Math.round(32 * S));
-        ctx.letterSpacing = '0';
-      }
-
-      if (!hideLogo) {
-        ctx.textAlign = 'center'; ctx.fillStyle = withAlpha(sc.text, 150);
-        ctx.font = `800 ${Math.round(24 * S)}px -apple-system,sans-serif`; ctx.letterSpacing = '0.06em';
-        ctx.fillText('ASCENT', W / 2, H - Math.round(70 * S));
-        ctx.letterSpacing = '0';
-      }
+      const fastest = Math.max.apply(null, speeds), slowest = Math.min.apply(null, speeds);
+      const span = Math.max(fastest - slowest, 0.0001), bestIdx = speeds.indexOf(fastest), worstIdx = speeds.indexOf(slowest);
+      // headline: the fastest split; the slowest goes in the line under it
+      y += Math.round(40 * S);
+      ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText('FASTEST ' + unitLbl, P, y); ctx.letterSpacing = '0px';
+      const hv = running ? clock(secsOf(sp[bestIdx])) : kmh(fastest), hu = running ? '' : speedUnit();
+      const hs = Math.round(Math.min(120 * S, H * 0.07)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em';
+      ctx.fillText(hv, P - Math.round(6 * S), y + hs * 0.95); ctx.letterSpacing = '0px';
+      if (hu) { const nw = ctx.measureText(hv).width; ctx.fillStyle = sc.muted; ctx.font = F(44, 600); ctx.fillText(hu, P + nw + Math.round(12 * S), y + hs * 0.95); }
+      y += hs + Math.round(40 * S);
+      ctx.fillStyle = sc.muted; ctx.font = F(24, 500);
+      ctx.fillText(unitLbl.toLowerCase() + ' ' + (bestIdx + 1) + ' of ' + sp.length + ' · slowest ' + (running ? clock(secsOf(sp[worstIdx])) : perfLabel(sp[worstIdx])) + ' (' + unitLbl.toLowerCase() + ' ' + (worstIdx + 1) + ')', P, y);
+      // one column per split in the bottom chart band
+      const cTop = Math.max(y + Math.round(80 * S), CH_T), cBot = CH_B, cH = cBot - cTop - (sp.length <= 12 ? Math.round(34 * S) : 0);
+      const gap = sp.length > 40 ? Math.max(1, Math.round(2 * S)) : Math.round(6 * S), cw = (W - P * 2 - gap * (sp.length - 1)) / sp.length;
+      sp.forEach((s2, i) => { const frac = 0.18 + 0.82 * ((spdOf(s2) - slowest) / span), bh = Math.max(Math.round(4 * S), cH * frac), x = P + i * (cw + gap);
+        ctx.fillStyle = i === bestIdx ? sc.accent : i === worstIdx ? withAlpha(sc.text, 0x40) : withAlpha(sc.text, 0x90);
+        ctx.beginPath(); ctx.roundRect(x, cBot - bh, Math.max(1, cw), bh, Math.min(Math.round(6 * S), cw / 2)); ctx.fill();
+        if (sp.length <= 12) { ctx.fillStyle = i === bestIdx ? sc.accent : sc.text; ctx.font = F(20, 800); ctx.textAlign = 'center';
+          ctx.fillText(running ? clock(secsOf(s2)) : kmh(spdOf(s2)), x + cw / 2, cBot - bh - Math.round(10 * S)); } });
+      ctx.fillStyle = sc.muted; ctx.font = F(18, 600); ctx.textAlign = 'left'; ctx.fillText('1', P, cBot + Math.round(28 * S));
+      ctx.textAlign = 'right'; ctx.fillText(String(sp.length), W - P, cBot + Math.round(28 * S));
+      rewindStats(ST_Y);
       ctx.textAlign = 'left';
       break;
     }
@@ -2478,7 +2282,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
         const sorted = prof.map(p => p.e).sort((x, y) => x - y), lo = sorted[Math.floor(sorted.length * 0.02)], hi = sorted[Math.ceil(sorted.length * 0.98) - 1];
         prof.forEach(p => { p.e = Math.min(hi, Math.max(lo, p.e)); }); }
       const isRidge = layout === 'ridge';
-      let ty = P;
+      let ty = isRidge ? P : SAFE_T;
       const titleBlock = (color, mutedColor) => {
         if (!hideTitle) { const nm = act.name || 'Activity'; const fs = fitText(nm, W - P * 2, isRidge ? 64 : 56, 800); ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.letterSpacing = '-0.02em'; ctx.fillText(nm, P, ty + fs); ctx.letterSpacing = '0'; ty += fs + Math.round(14 * S); }
         if (!hideDate) { ctx.fillStyle = mutedColor; ctx.font = F(24, 500); ctx.textAlign = 'left'; ctx.fillText((act.start_date ? fmtDt(act.start_date) : '') + ' · ' + (act.type || ''), P, ty + Math.round(24 * S)); ty += Math.round(46 * S); }
@@ -2496,12 +2300,12 @@ function drawLayout(canvas, act, selected, sc, layout) {
         const heroS = gain || selected[0];
         if (heroS) { const { num, unit } = statVal(heroS, act); ty += Math.round(30 * S);
           ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText(heroS.label.toUpperCase(), P, ty); ctx.letterSpacing = '0';
-          let hs = Math.round(Math.min(220 * S, H * 0.12)); ctx.font = `900 ${hs}px -apple-system,sans-serif`;
+          let hs = Math.round(Math.min(120 * S, H * 0.07)); ctx.font = `900 ${hs}px -apple-system,sans-serif`;
           ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em'; ctx.fillText(num, P - Math.round(6 * S), ty + hs * 0.95); ctx.letterSpacing = '0';
           if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(48, 600); ctx.fillText(unit, P + nw + Math.round(10 * S), ty + hs * 0.95); }
           ty += hs + Math.round(30 * S); }
         const rest = selected.filter(s => s !== heroS).slice(0, 3);
-        const cTop = Math.max(ty + Math.round(30 * S), H * 0.44), cBot = H - P - (rest.length ? Math.round(150 * S) : 0);
+        const cTop = Math.max(ty + Math.round(60 * S), CH_T), cBot = CH_B;
         const cH = cBot - cTop, cX = P, cW = W - P * 2;
         if (hasAlt && !hideRoute) {
           const emin = Math.min(...prof.map(p => p.e)), emax = Math.max(...prof.map(p => p.e)), er = (emax - emin) || 1;
@@ -2521,7 +2325,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
         } else if (polyline && polyline.length > 1) {
           drawRoute(ctx, polyline, cX, cTop, cW, cH, sc.accent, Math.round(6 * S));
         }
-        statsRow(H - P - Math.round(60 * S), sc.text, sc.muted, rest);
+        rewindStats(ST_Y, rest);
       } else {
         // sky
         if (!skipBg) { const sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, isLightCard ? '#fdfbf7' : baseBgDark); sky.addColorStop(1, withAlpha(sc.accent, isLightCard ? 0x30 : 0x40)); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H); }
@@ -2547,7 +2351,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
         if (polyline && polyline.length > 1) { const rs = Math.round(Math.min(W * 0.22, H * 0.14)); ctx.globalAlpha = 0.95; drawRoute(ctx, polyline, W - P - rs, H - P - rs, rs, rs, sc.accent, Math.round(4 * S)); ctx.globalAlpha = 1; }
         if (!hideLogo) { ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = `800 ${Math.round(22 * S)}px -apple-system,sans-serif`; ctx.letterSpacing = '0.14em'; ctx.fillText('ASCENT', P, H - P); ctx.letterSpacing = '0'; }
       }
-      if (!isRidge && !hideLogo) { ctx.textAlign = 'right'; ctx.fillStyle = sc.muted; ctx.font = `800 ${Math.round(22 * S)}px -apple-system,sans-serif`; ctx.letterSpacing = '0.14em'; ctx.fillText('ASCENT', W - P, P + Math.round(22 * S)); ctx.letterSpacing = '0'; }
+      if (!isRidge && !hideLogo) { ctx.textAlign = 'right'; ctx.fillStyle = sc.muted; ctx.font = `800 ${Math.round(22 * S)}px -apple-system,sans-serif`; ctx.letterSpacing = '0.14em'; ctx.fillText('ASCENT', W - P, SAFE_T + Math.round(22 * S)); ctx.letterSpacing = '0'; }
       break;
     }
 
@@ -2560,19 +2364,19 @@ function drawLayout(canvas, act, selected, sc, layout) {
       const ftpV = (pp && pp.ftp) || 0;
       const zoneOf = w => (ftpV && typeof powerZoneFor === 'function') ? powerZoneFor(w, ftpV) : -1;
       const zoneCol = w => { const z = zoneOf(w); return z >= 0 ? POWER_ZONES[z].color : sc.accent; };
-      let ty = P + (hideLogo ? 0 : Math.round(50 * S));     // the logo sits top right, above the title
+      let ty = SAFE_T + (hideLogo ? 0 : Math.round(50 * S));     // the logo sits top right, above the title
       if (!hideTitle) { const nm = act.name || 'Activity'; const fs = fitText(nm, W - P * 2, 56, 800); ctx.fillStyle = sc.text; ctx.textAlign = 'left'; ctx.letterSpacing = '-0.02em'; ctx.fillText(nm, P, ty + fs); ctx.letterSpacing = '0'; ty += fs + Math.round(14 * S); }
       if (!hideDate) { ctx.fillStyle = sc.muted; ctx.font = F(24, 500); ctx.textAlign = 'left'; ctx.fillText((act.start_date ? fmtDt(act.start_date) : '') + ' · ' + (act.type || ''), P, ty + Math.round(24 * S)); ty += Math.round(46 * S); }
       // hero: normalized power, else average power, else the first ticked stat
       const heroS = selected.find(s => s.key === 'norm_power') || selected.find(s => s.key === 'average_watts') || selected[0];
       if (heroS) { const { num, unit } = statVal(heroS, act); ty += Math.round(30 * S);
         ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText(heroS.label.toUpperCase(), P, ty); ctx.letterSpacing = '0';
-        const hs = Math.round(Math.min(200 * S, H * 0.11)); ctx.font = `900 ${hs}px -apple-system,sans-serif`;
+        const hs = Math.round(Math.min(120 * S, H * 0.07)); ctx.font = `900 ${hs}px -apple-system,sans-serif`;
         ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em'; ctx.fillText(num, P - Math.round(6 * S), ty + hs * 0.95); ctx.letterSpacing = '0';
         if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(48, 600); ctx.fillText(unit, P + nw + Math.round(10 * S), ty + hs * 0.95); }
         ty += hs + Math.round(30 * S); }
       const rest = selected.filter(s => s !== heroS).slice(0, 3);
-      const cTop = Math.max(ty + Math.round(20 * S), H * 0.40), cBot = H - P - Math.round((rest.length ? 260 : 130) * S);
+      const cTop = Math.max(ty + Math.round(60 * S), CH_T), cBot = CH_B;
       const cH = cBot - cTop, cX = P, cW = W - P * 2;
       if (pw && pw.length > 10 && !hideRoute) {
         const n = Math.min(160, pw.length), step = pw.length / n, bars = [];
@@ -2588,21 +2392,16 @@ function drawLayout(canvas, act, selected, sc, layout) {
         ctx.fillText('PEAK 30 s ' + Math.round(Math.max(...pw)) + ' W', mx + (mx > W * 0.7 ? -1 : 1) * Math.round(10 * S), cBot - cH * 0.92 - Math.round(14 * S));
         // time in each zone, as one stacked bar
         if (ftpV) { const t = POWER_ZONES.map(() => 0); pw.forEach(v => { if (v > 0) t[zoneOf(v)]++; }); const tot = t.reduce((a, b) => a + b, 0) || 1;
-          const zy = cBot + Math.round(26 * S), zh = Math.round(18 * S); let zx = cX;
+          const zy = cBot + Math.round(12 * S), zh = Math.round(10 * S); let zx = cX;
           t.forEach((c, z) => { const w = cW * c / tot; if (w <= 0) return; ctx.fillStyle = POWER_ZONES[z].color; ctx.fillRect(zx, zy, w, zh); zx += w; });
-          const best = t.indexOf(Math.max(...t)); ctx.fillStyle = sc.muted; ctx.font = F(17, 600); ctx.textAlign = 'left';
-          ctx.fillText('Most time in Z' + (best + 1) + ' ' + POWER_ZONES[best].name + ' · ' + Math.round(t[best] / tot * 100) + '%', cX, zy + zh + Math.round(26 * S)); }
+          const best = t.indexOf(Math.max(...t)); ctx.fillStyle = sc.muted; ctx.font = F(24, 500); ctx.textAlign = 'left';
+          ctx.fillText('Most time in Z' + (best + 1) + ' ' + POWER_ZONES[best].name + ' · ' + Math.round(t[best] / tot * 100) + '%', cX, ty + Math.round(10 * S)); }   // under the headline
       } else if (polyline && polyline.length > 1) {
         drawRoute(ctx, polyline, cX, cTop, cW, cH, sc.accent, Math.round(6 * S));
         ctx.fillStyle = sc.muted; ctx.font = F(18, 600); ctx.textAlign = 'center'; ctx.fillText(act.device_watts ? 'Loading power…' : 'No power-meter data on this activity', W / 2, cBot + Math.round(40 * S));
       }
-      if (rest.length) { const cw = (W - P * 2) / rest.length, y = H - P - Math.round(60 * S);
-        rest.forEach((s, i) => { const { num, unit } = statVal(s, act); const x = P + i * cw;
-          ctx.textAlign = 'left'; ctx.fillStyle = sc.muted; ctx.font = F(17, 700); ctx.letterSpacing = '0.08em'; ctx.fillText(s.label.toUpperCase(), x, y);
-          let vf = Math.round(46 * S); const disp = num + (unit ? ' ' + unit : ''); ctx.font = `800 ${vf}px -apple-system,sans-serif`;
-          while (vf > Math.round(18 * S) && ctx.measureText(disp).width > cw * 0.92) { vf--; ctx.font = `800 ${vf}px -apple-system,sans-serif`; }
-          ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.5px'; ctx.fillText(disp, x, y + Math.round(52 * S)); ctx.letterSpacing = '0'; }); }
-      if (!hideLogo) { ctx.textAlign = 'right'; ctx.fillStyle = sc.muted; ctx.font = `800 ${Math.round(22 * S)}px -apple-system,sans-serif`; ctx.letterSpacing = '0.14em'; ctx.fillText('ASCENT', W - P, P + Math.round(22 * S)); ctx.letterSpacing = '0'; }
+      rewindStats(ST_Y, rest);
+      if (!hideLogo) { ctx.textAlign = 'right'; ctx.fillStyle = sc.muted; ctx.font = `800 ${Math.round(22 * S)}px -apple-system,sans-serif`; ctx.letterSpacing = '0.14em'; ctx.fillText('ASCENT', W - P, SAFE_T + Math.round(22 * S)); ctx.letterSpacing = '0'; }
       break;
     }
 
@@ -3129,7 +2928,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
        way the Power page counts them (pcSeconds holds each sample). */
     case 'zones': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const pp = typeof ridePower === 'function' ? ridePower(act) : null, secs = powerSecs();
       if (pp && pp.ftp && secs && typeof POWER_ZONES !== 'undefined') {
         const t = POWER_ZONES.map(() => 0); for (let i = 0; i < secs.length; i++) if (secs[i] > 0) t[powerZoneFor(secs[i], pp.ftp)]++;
@@ -3139,20 +2938,17 @@ function drawLayout(canvas, act, selected, sc, layout) {
         mets.forEach(([k, v], i) => { const x = P + cw * i;
           ctx.fillStyle = sc.accent; ctx.font = F(20, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText(k, x, y); ctx.letterSpacing = '0px';
           ctx.fillStyle = sc.text; ctx.font = F(60, 900); ctx.fillText(v, x, y + Math.round(66 * S)); });
-        y += Math.round(120 * S);
-        const foot = Math.round(50 * S), area = H - P - foot - y, rowH = Math.max(Math.round(40 * S), Math.min(Math.round(130 * S), area / 7));
-        const by0 = y + (area - rowH * 7) / 2, labW = Math.round(230 * S), valW = Math.round(150 * S), barX = P + labW, barW = W - P * 2 - labW - valW;
+        y += Math.round(110 * S);
+        ctx.fillStyle = sc.muted; ctx.font = F(24, 500); ctx.textAlign = 'left'; ctx.fillText('Zones from your estimated FTP, ' + Math.round(pp.ftp) + ' W', P, y);
+        // one rounded column per zone in the bottom chart band, time over each
         const dur = s => s >= 3600 ? Math.floor(s / 3600) + 'h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm' : s >= 60 ? Math.round(s / 60) + 'm' : s + 's';
-        POWER_ZONES.forEach((z, i) => { const ry = by0 + i * rowH, mid = ry + rowH / 2;
-          ctx.textAlign = 'left'; ctx.fillStyle = sc.text; ctx.font = F(28, 800); ctx.fillText('Z' + (i + 1), P, mid + (rowH > 70 * S ? -Math.round(2 * S) : Math.round(10 * S)));
-          if (rowH > 70 * S) { ctx.fillStyle = sc.muted; ctx.font = F(17, 500); ctx.fillText(z.name, P, mid + Math.round(24 * S)); }
-          const bh = Math.min(rowH * 0.5, Math.round(40 * S));
-          ctx.fillStyle = withAlpha(sc.muted, 0x22); ctx.beginPath(); ctx.roundRect(barX, mid - bh / 2, barW, bh, Math.round(6 * S)); ctx.fill();
-          if (t[i]) { ctx.fillStyle = z.color; ctx.beginPath(); ctx.roundRect(barX, mid - bh / 2, Math.max(Math.round(6 * S), barW * t[i] / mx), bh, Math.round(6 * S)); ctx.fill(); }
-          ctx.textAlign = 'right'; ctx.fillStyle = sc.text; ctx.font = F(26, 800); ctx.fillText(dur(t[i]), W - P, mid + Math.round(2 * S));
-          ctx.fillStyle = sc.muted; ctx.font = F(17, 600); ctx.fillText(Math.round(t[i] / tot * 100) + '%', W - P, mid + Math.round(24 * S)); });
-        ctx.fillStyle = sc.muted; ctx.font = F(18, 500); ctx.textAlign = 'left'; ctx.fillText('Zones from your estimated FTP, ' + Math.round(pp.ftp) + ' W', P, H - P);
-      } else noPower(y, H - P, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
+        const gap = Math.round(14 * S), bw = (W - P * 2 - gap * 6) / 7, cBot = CH_B, cTop = Math.max(y + Math.round(80 * S), CH_T), room = cBot - cTop - Math.round(40 * S);
+        POWER_ZONES.forEach((z, i) => { const x = P + i * (bw + gap), h = t[i] ? Math.max(Math.round(8 * S), room * t[i] / mx) : Math.round(4 * S);
+          ctx.fillStyle = t[i] ? z.color : withAlpha(sc.muted, 0x33); ctx.beginPath(); ctx.roundRect(x, cBot - h, bw, h, Math.min(Math.round(10 * S), h / 2)); ctx.fill();
+          ctx.textAlign = 'center'; ctx.fillStyle = sc.text; ctx.font = F(24, 800); ctx.fillText(dur(t[i]), x + bw / 2, cBot - h - Math.round(12 * S));
+          ctx.fillStyle = sc.muted; ctx.font = F(20, 700); ctx.fillText('Z' + (i + 1), x + bw / 2, cBot + Math.round(30 * S)); });
+      } else noPower(y, CH_B, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
+      rewindStats(ST_Y);
       ctx.textAlign = 'left';
       break;
     }
@@ -3401,9 +3197,9 @@ function drawLayout(canvas, act, selected, sc, layout) {
        as the headline. */
     case 'tank': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const model = typeof pwCpModel === 'function' ? pwCpModel() : null, secs = powerSecs();
-      const rest = selected.slice(0, 3), restH = rest.length ? Math.round(150 * S) : 0;
+      const rest = selected.slice(0, 3);
       if (model && secs && typeof spWPrimeBal === 'function') {
         const bal = spWPrimeBal(Array.from(secs), model.cp, model.wp);
         let lo = 0; for (let i = 1; i < bal.length; i++) if (bal[i] < bal[lo]) lo = i;
@@ -3411,13 +3207,14 @@ function drawLayout(canvas, act, selected, sc, layout) {
         const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); };
         y += Math.round(40 * S);
         ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.1em'; ctx.textAlign = 'left'; ctx.fillText('W′ LEFT AT THE LOWEST', P, y); ctx.letterSpacing = '0px';
-        const hs = Math.round(Math.min(180 * S, H * 0.1)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em';
+        const hs = Math.round(Math.min(120 * S, H * 0.07)); ctx.font = `900 ${hs}px -apple-system,sans-serif`; ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em';
         const hero = minV < 0 ? '0%' : pct + '%'; ctx.fillText(hero, P - Math.round(6 * S), y + hs * 0.95); ctx.letterSpacing = '0px';
         y += hs + Math.round(44 * S);
         ctx.fillStyle = sc.muted; ctx.font = F(26, 500);
         ctx.fillText(minV < 0 ? 'Past the modelled limit at ' + clock(lo) + ': your real CP or W′ is higher' : (minV / 1000).toFixed(1) + ' of ' + (model.wp / 1000).toFixed(1) + ' kJ left at ' + clock(lo), P, y);
         y += Math.round(30 * S);
-        const cX = P, cW = W - P * 2, cTop = y + Math.round(60 * S), cBot = H - P - restH - Math.round(110 * S), cH = cBot - cTop;
+        const noteY = y + Math.round(8 * S);   // the CP / W′ note sits under the headline
+        const cX = P, cW = W - P * 2, cTop = Math.max(y + Math.round(80 * S), CH_T), cBot = CH_B, cH = cBot - cTop;
         const n = Math.min(300, bal.length), step = bal.length / n, pts = [];
         for (let i = 0; i < n; i++) { let m = Infinity; for (let j = Math.floor(i * step); j < Math.floor((i + 1) * step); j++) m = Math.min(m, bal[j]); pts.push(m === Infinity ? bal[Math.floor(i * step)] : m); }
         const vMin = Math.min(0, minV), vMax = model.wp, yOf = v => cBot - (v - vMin) / (vMax - vMin) * cH, xOf = i => cX + i / (n - 1) * cW;
@@ -3431,9 +3228,9 @@ function drawLayout(canvas, act, selected, sc, layout) {
         ctx.fillStyle = sc.text; ctx.beginPath(); ctx.arc(lx, lyy, Math.round(10 * S), 0, Math.PI * 2); ctx.fill();
         ctx.font = F(20, 700); ctx.textAlign = lx > W * 0.7 ? 'right' : lx < W * 0.3 ? 'left' : 'center'; ctx.fillText(clock(lo), lx, Math.min(lyy + Math.round(40 * S), cBot + Math.round(34 * S)));
         ctx.fillStyle = sc.muted; ctx.font = F(17, 600); ctx.textAlign = 'left'; ctx.fillText('0:00', cX, cBot + Math.round(34 * S)); ctx.textAlign = 'right'; ctx.fillText(clock(bal.length - 1), cX + cW, cBot + Math.round(34 * S));
-        ctx.textAlign = 'left'; ctx.fillText('CP ' + Math.round(model.cp) + ' W, W′ ' + (model.wp / 1000).toFixed(1) + ' kJ' + (model.fitted ? ' from your power curve' : ' (CP = FTP, W′ assumed)'), cX, cBot + Math.round(76 * S));
-      } else noPower(y, H - P - restH, !act.device_watts ? 'No power-meter data on this activity' : !model ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
-      statList(rest, H - P - rest.length * Math.round(50 * S), Math.round(50 * S));
+        ctx.textAlign = 'left'; ctx.font = F(20, 500); ctx.fillText('CP ' + Math.round(model.cp) + ' W, W′ ' + (model.wp / 1000).toFixed(1) + ' kJ' + (model.fitted ? ' from your power curve' : ' (CP = FTP, W′ assumed)'), cX, noteY);
+      } else noPower(y, CH_B, !act.device_watts ? 'No power-meter data on this activity' : !model ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
+      rewindStats(ST_Y, rest);
       ctx.textAlign = 'left';
       break;
     }
