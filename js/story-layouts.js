@@ -85,6 +85,49 @@ function drawLayout(canvas, act, selected, sc, layout) {
   const noPower = (y0, y1, note) => { if (polyline && polyline.length > 1 && !hideRoute && y1 - y0 > 220 * S) drawRoute(ctx, polyline, P, y0 + Math.round(40 * S), W - P * 2, y1 - y0 - Math.round(140 * S), sc.accent, Math.round(6 * S));
     ctx.fillStyle = sc.muted; ctx.font = F(22, 600); ctx.textAlign = 'center'; ctx.fillText(note, W / 2, y1 - Math.round(50 * S)); };
 
+  // REWIND frame (after RestOrTrain's year-review cards): plain card, a small
+  // label, one huge two-tone line, a sub line, and an accent band at the foot
+  // carrying the logo, name and date. Returns { y, foot } for the chart between.
+  const rewindFrame = (label, parts, sub) => {
+    if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+    const foot = [hideLogo ? '' : 'Ascent', hideTitle ? '' : (act.name || ''), hideDate || !act.start_date ? '' : fmtDt(act.start_date)].filter(Boolean).join(' · ');
+    const bandH = foot ? Math.round(120 * S) : 0;
+    if (foot) { ctx.fillStyle = sc.accent; ctx.fillRect(0, H - bandH, W, bandH);
+      let ff = Math.round(30 * S); ctx.font = `700 ${ff}px -apple-system,sans-serif`; while (ff > 8 && ctx.measureText(foot).width > W - P * 2) { ff--; ctx.font = `700 ${ff}px -apple-system,sans-serif`; }
+      ctx.fillStyle = isPale(sc.accent) ? '#111111' : '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(foot, W / 2, H - bandH / 2 + ff * 0.36); }
+    let y = P;
+    ctx.textAlign = 'left'; ctx.fillStyle = sc.text; ctx.font = F(40, 500); ctx.fillText(label, P, y + Math.round(40 * S)); y += Math.round(64 * S);
+    let hs = Math.round(150 * S); const lineW = () => parts.reduce((a, [t]) => a + ctx.measureText(t).width, 0);
+    ctx.font = `800 ${hs}px -apple-system,sans-serif`; ctx.letterSpacing = '-0.03em';
+    while (hs > Math.round(20 * S) && lineW() > W - P * 2) { hs--; ctx.font = `800 ${hs}px -apple-system,sans-serif`; }
+    let x = P - Math.round(4 * S); parts.forEach(([t, c]) => { ctx.fillStyle = c; ctx.fillText(t, x, y + hs * 0.9); x += ctx.measureText(t).width; });
+    ctx.letterSpacing = '0px'; y += hs + Math.round(10 * S);
+    if (sub) { ctx.fillStyle = sc.text; ctx.font = F(36, 500); ctx.fillText(sub, P, y + Math.round(36 * S)); y += Math.round(60 * S); }
+    return { y, foot: H - bandH };
+  };
+  // up to three ticked stats in a row just above the foot band; returns their height
+  const rewindStats = (foot) => { const list = selected.slice(0, 3); if (!list.length) return 0;
+    const cw = (W - P * 2) / list.length, yy = foot - Math.round(60 * S) - Math.round(56 * S);
+    list.forEach((s, i) => { const { num, unit } = statVal(s, act), x = P + i * cw;
+      ctx.textAlign = 'left'; ctx.fillStyle = sc.text; ctx.font = F(24, 500); ctx.fillText(s.label, x, yy);
+      let vf = Math.round(52 * S); ctx.font = `800 ${vf}px -apple-system,sans-serif`; while (vf > Math.round(14 * S) && ctx.measureText(num + (unit ? ' ' + unit : '')).width > cw * 0.92) { vf--; ctx.font = `800 ${vf}px -apple-system,sans-serif`; }
+      ctx.fillStyle = sc.text; ctx.fillText(num, x, yy + Math.round(58 * S));
+      if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(24, 600); ctx.fillText(' ' + unit, x + nw, yy + Math.round(58 * S)); } });
+    return Math.round(200 * S); };
+  // a series as a muted area with the [a, b) index range lifted out in the accent
+  const rewindArea = (vals, a, b, x0, top, w, bot, lo, hi) => {
+    const n = vals.length, X = i => x0 + i / (n - 1) * w, Y = v => bot - (v - lo) / ((hi - lo) || 1) * (bot - top);
+    const path = (i0, i1) => { ctx.beginPath(); ctx.moveTo(X(i0), bot); for (let i = i0; i <= i1; i++) ctx.lineTo(X(i), Y(vals[i])); ctx.lineTo(X(i1), bot); ctx.closePath(); };
+    const line = (i0, i1) => { ctx.beginPath(); for (let i = i0; i <= i1; i++) i === i0 ? ctx.moveTo(X(i), Y(vals[i])) : ctx.lineTo(X(i), Y(vals[i])); ctx.stroke(); };
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1, Math.round(3 * S));
+    path(0, n - 1); ctx.fillStyle = withAlpha(sc.muted, 0x2e); ctx.fill(); ctx.strokeStyle = withAlpha(sc.muted, 0xcc); line(0, n - 1);
+    const i0 = Math.max(0, Math.min(n - 1, a)), i1 = Math.max(i0, Math.min(n - 1, b));
+    path(i0, i1); ctx.fillStyle = withAlpha(sc.accent, 0x55); ctx.fill(); ctx.strokeStyle = sc.accent; line(i0, i1);
+    return { X, Y };
+  };
+  // clock-style duration: 32:31 or 1:05:12
+  const clockT = t => { t = Math.round(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s2 = String(t % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + s2 : m + ':' + s2; };
+
   // title block: name + date · type
   function title(x, y, maxW, sz) {
     let n = act.name || 'Activity';
@@ -3466,6 +3509,64 @@ function drawLayout(canvas, act, selected, sc, layout) {
           ctx.textAlign = 'right'; ctx.fillStyle = sc.text; ctx.font = F(30, 800); ctx.fillText(Math.round(e.w) + ' W', W - P - Math.round(130 * S), ry + rowH * 0.62);
           ctx.fillStyle = sc.muted; ctx.font = F(22, 600); ctx.fillText(Math.round(e.w / pp.ftp * 100) + '%', W - P, ry + rowH * 0.62); });
       } else noPower(y, H - P, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* BEST EFFORT (Rewind style): the ride's best hour, 20, 10, 5 or 1 min,
+       whichever is the longest the ride holds, lifted out of its power trace. */
+    case 'besteffort': {
+      const secs = powerSecs(), n = secs ? secs.length : 0;
+      const k = [3600, 1200, 600, 300, 60].find(w => n >= w * 1.1);
+      if (!k) { const f = rewindFrame('Best effort', [['No power', sc.text]], ''); noPower(f.y, f.foot, !act.device_watts ? 'No power-meter data on this activity' : n ? 'Ride too short for a best effort' : 'Loading power…'); ctx.textAlign = 'left'; break; }
+      let sum = 0, best = -1, bi = 0;
+      for (let i = 0; i < n; i++) { sum += secs[i]; if (i >= k) sum -= secs[i - k]; if (i >= k - 1 && sum > best) { best = sum; bi = i - k + 1; } }
+      const avg = Math.round(best / k), kg = typeof athWeightKnown === 'function' ? athWeightKnown() : 0;
+      const pp = typeof ridePower === 'function' ? ridePower(act) : null;
+      const name = { 3600: 'hour', 1200: '20 min', 600: '10 min', 300: '5 min', 60: 'minute' }[k];
+      const sub = [kg ? (avg / kg).toFixed(1) + ' W/kg' : '', pp && pp.ftp ? Math.round(avg / pp.ftp * 100) + '% of FTP' : ''].filter(Boolean).join(', ');
+      const f = rewindFrame('Best ' + name + ' of the ride', [[k === 3600 ? '1:00h' : clockT(k), sc.accent], [' at ', sc.text], [avg + ' W', sc.accent]], sub);
+      const statsH = rewindStats(f.foot);
+      // 30-s rolling power thinned to ~240 points; the window maps onto them
+      const cols = 240, per = n / cols, vals = [];
+      for (let c = 0; c < cols; c++) { let s2 = 0, m = 0; for (let i = Math.floor(c * per); i < Math.floor((c + 1) * per); i++) { s2 += secs[i]; m++; } vals.push(m ? s2 / m : 0); }
+      const bot = f.foot - statsH - Math.round(70 * S), top = Math.max(f.y + Math.round(100 * S), bot - H * 0.5);
+      rewindArea(vals, Math.floor(bi / per), Math.ceil((bi + k) / per), P, top, W - P * 2, bot, 0, Math.max(...vals) * 1.05);
+      ctx.textAlign = 'left';
+      break;
+    }
+
+    /* TOP CLIMB (Rewind style): the ride's biggest continuous rise, found as
+       the largest climb from a low point to a later high point, lifted out of
+       the elevation profile with its time and power. */
+    case 'topclimb': {
+      const alt = currentStreams && currentStreams.altitude && currentStreams.altitude.data;
+      const dst = currentStreams && currentStreams.distance && currentStreams.distance.data;
+      const tm = currentStreams && currentStreams.time && currentStreams.time.data;
+      const n = alt && dst && alt.length === dst.length ? alt.length : 0;
+      const sm = []; for (let i = 0; i < n; i++) { const a = Math.max(0, i - 5), b = Math.min(n - 1, i + 5); let s2 = 0; for (let j = a; j <= b; j++) s2 += alt[j]; sm.push(s2 / (b - a + 1)); }
+      let lo = 0, gain = 0, ci = 0, cj = 0;
+      for (let j = 1; j < n; j++) { if (sm[j] < sm[lo]) lo = j; if (sm[j] - sm[lo] > gain) { gain = sm[j] - sm[lo]; ci = lo; cj = j; } }
+      if (gain < 15) { const f = rewindFrame('Top climb of the ride', [[n ? 'No climb' : '…', sc.text]], ''); noPower(f.y, f.foot, n ? 'No climb of 15 m or more on this ride' : 'Loading elevation…'); ctx.textAlign = 'left'; break; }
+      const dist = dst[cj] - dst[ci], t = tm && tm.length === n ? tm[cj] - tm[ci] : 0, grade = dist > 0 ? gain / dist * 100 : 0;
+      const secs = powerSecs(); let watts = 0;
+      if (secs && tm && tm.length === n && t > 0) { let s2 = 0; for (let i = tm[ci]; i < tm[cj] && i < secs.length; i++) s2 += secs[i]; watts = Math.round(s2 / t); }
+      const kg = typeof athWeightKnown === 'function' ? athWeightKnown() : 0;
+      const parts = t ? [[clockT(t), sc.accent], [' at ', sc.text], [watts ? watts + ' W' : grade.toFixed(1) + '%', sc.accent]] : [[fmtElev(gain), sc.accent]];
+      const sub = [watts ? grade.toFixed(1) + '% avg' : '', watts && kg ? (watts / kg).toFixed(1) + ' W/kg' : '', !watts ? fmtD(dist) : ''].filter(Boolean).join(', ');
+      const f = rewindFrame('Top climb of the ride', parts, sub);
+      const statsH = rewindStats(f.foot);
+      const cols = Math.min(300, n), step = (n - 1) / (cols - 1), vals = [];
+      for (let c = 0; c < cols; c++) vals.push(sm[Math.round(c * step)]);
+      const bot = f.foot - statsH - Math.round(70 * S), top = Math.max(f.y + Math.round(150 * S), bot - H * 0.5);
+      const emin = Math.min(...vals), emax = Math.max(...vals);
+      const ai = Math.floor(ci / step), bj = Math.ceil(cj / step);
+      const { X, Y } = rewindArea(vals, ai, bj, P, top, W - P * 2, bot, emin - (emax - emin) * 0.05, emax);
+      // label over the summit, mono like a chart caption
+      const tag = fmtD(dist) + ', ' + fmtElev(gain), px = X(Math.min(cols - 1, bj));
+      ctx.font = `500 ${Math.round(24 * S)}px "SF Mono",Menlo,Consolas,monospace`; ctx.fillStyle = sc.text;
+      ctx.textAlign = px > W * 0.72 ? 'right' : px < W * 0.28 ? 'left' : 'center';
+      ctx.fillText(tag, px, Y(vals[Math.min(cols - 1, bj)]) - Math.round(22 * S));
       ctx.textAlign = 'left';
       break;
     }
