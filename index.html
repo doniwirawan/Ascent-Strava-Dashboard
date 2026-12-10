@@ -283,6 +283,7 @@
     <button class="nav-link" onclick="navScrollTo('milestonesSection',this)">Achievements</button>
     <button class="nav-link" onclick="navScrollTo('photosSection',this)">Photos</button>
     <button class="nav-link" onclick="navScrollTo('fixSection',this)">GPS Fix</button>
+    <button class="nav-link" onclick="openWrapped()">Year in Sport</button>
     <button class="nav-link" onclick="openAIModal()">AI Coach</button>
     <!-- Route Builder hidden for now
     <button class="nav-link" onclick="openRouteModal()">Route Builder</button>
@@ -434,6 +435,11 @@
     </button>
 
     <div class="sidebar-group-label">Explore</div>
+
+    <button class="nav-link" onclick="openWrapped()">
+      <svg class="nav-icon" viewBox="0 0 24 24"><path d="M12 2l2.6 6.4L21 9l-5 4.4L17.5 20 12 16.6 6.5 20 8 13.4 3 9l6.4-.6z"/></svg>
+      Year in Sport
+    </button>
 
     <button class="nav-link" onclick="navScrollTo('heatSection',this)">
       <svg class="nav-icon" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
@@ -1460,6 +1466,7 @@
 <script defer src="js/i18n.js"></script>
 <script defer src="js/ai-coach.js"></script>
 <script defer src="js/stats-image.js"></script>
+<script defer src="js/wrapped.js"></script>
 <script defer src="js/social-post.js"></script>
 <script defer src="js/regency-map.js"></script>
 <script defer src="js/huawei-upload.js"></script>
