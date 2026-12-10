@@ -24,6 +24,17 @@ const STAT_DEFS = [
 let checkedStats = new Set(['distance', 'moving_time', 'pace', 'total_elevation_gain', 'average_heartrate', 'average_speed']);
 let activeScheme = 'transp';
 let customAccent = null; // override accent color
+/* Graphs template: which streams to draw, split rows or one combined chart,
+   time or distance along the bottom, and what sits above and below it */
+const GRAPH_SERIES = [
+  { k: 'velocity_smooth', name: 'Speed', col: '#ff6a1a' },
+  { k: 'heartrate', name: 'Heart rate', col: '#ef4444' },
+  { k: 'cadence', name: 'Cadence', col: '#22c55e' },
+  { k: 'watts', name: 'Power', col: '#a855f7' },
+  { k: 'altitude', name: 'Elevation', col: '#3b82f6' },
+  { k: 'temp', name: 'Temperature', col: '#eab308' },
+];
+let graphOpts = { on: GRAPH_SERIES.map(s => s.k), mode: 'split', axis: 'time', top: 'both', bottom: 'stats' };
 let activeLayout = 'strip';
 let hideTitle = false, hideDate = false, hideRoute = false, hideLogo = false;
 let hideTop = false;   // chart templates: draw only the bottom part
@@ -40,7 +51,7 @@ function saveStorySettings() {
   try {
     localStorage.setItem('story_settings', JSON.stringify({
       layout: activeLayout, scheme: activeScheme, accent: customAccent,
-      stats: [...checkedStats], hT: hideTitle, hD: hideDate, hR: hideRoute, hL: hideLogo, hTop: hideTop,
+      stats: [...checkedStats], hT: hideTitle, hD: hideDate, hR: hideRoute, hL: hideLogo, hTop: hideTop, gr: graphOpts,
       cc: collageCount, cmk: collageMinKm, cclr: collageClear,
     }));
   } catch {}
@@ -54,6 +65,7 @@ function saveStorySettings() {
     if ('accent' in o) customAccent = o.accent;
     if (Array.isArray(o.stats)) checkedStats = new Set(o.stats);
     hideTitle = !!o.hT; hideDate = !!o.hD; hideRoute = !!o.hR; hideLogo = !!o.hL; hideTop = !!o.hTop;
+    if (o.gr && Array.isArray(o.gr.on)) graphOpts = { ...graphOpts, ...o.gr };
     if (typeof o.cc === 'number') collageCount = o.cc;
     if (typeof o.cmk === 'number') collageMinKm = o.cmk;
     if (o.cclr && typeof o.cclr.x === 'number') collageClear = o.cclr;
@@ -225,5 +237,6 @@ const LAYOUTS = [
   { id: 'speed', name: 'Speed' },
   { id: 'slope', name: 'Slope' },
   { id: 'drift', name: 'Drift' },
+  { id: 'graphs', name: 'Graphs' },
 
 ];

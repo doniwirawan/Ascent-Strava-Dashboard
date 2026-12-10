@@ -1361,6 +1361,17 @@
         <div class="story-preview">
           <canvas id="storyCanvas" width="1080" height="1920"></canvas>
         </div>
+        <div class="graphs-panel" id="graphsPanel" style="display:none">
+          <div class="gp-row" id="graphsSeries"></div>
+          <div class="gp-row">
+            <span class="gp-seg"><button type="button" data-g="mode:split">Split</button><button type="button" data-g="mode:combined">Combined</button></span>
+            <span class="gp-seg"><button type="button" data-g="axis:time">Time</button><button type="button" data-g="axis:distance">Distance</button></span>
+          </div>
+          <div class="gp-row">
+            <label class="gp-sel">Top <select id="graphs-top"><option value="both">Title + averages</option><option value="title">Title</option><option value="avg">Averages</option><option value="none">Nothing</option></select></label>
+            <label class="gp-sel">Below <select id="graphs-bottom"><option value="stats">Stats</option><option value="avg">Averages</option><option value="none">Nothing</option></select></label>
+          </div>
+        </div>
         <div class="story-editor" id="storyHint" style="display:none">
           <div class="story-toolbar" id="customToolbar">
             <button type="button" data-act="smaller" title="Smaller">A−</button>

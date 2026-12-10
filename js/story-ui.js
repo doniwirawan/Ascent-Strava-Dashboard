@@ -15,6 +15,20 @@ function drawStoryCanvas(){
   const isCustom=activeLayout==='custom';
   if(hint) hint.style.display=isCustom?'':'none';
   canvas.style.cursor=isCustom?'grab':'';
+  _graphsPanel();
+}
+
+// Graphs template controls: shown only while that template is picked
+function _graphsPanel(){
+  const el=document.getElementById('graphsPanel'); if(!el) return;
+  el.style.display=activeLayout==='graphs'?'':'none';
+  if(activeLayout!=='graphs') return;
+  const have=k=>!currentStreams||(currentStreams[k]&&currentStreams[k].data&&currentStreams[k].data.some(v=>v));
+  document.getElementById('graphsSeries').innerHTML=GRAPH_SERIES.map(s=>`<label class="gp-chip${have(s.k)?'':' gp-off'}" title="${have(s.k)?'':'Not recorded on this activity'}"><input type="checkbox" data-k="${s.k}"${graphOpts.on.includes(s.k)?' checked':''} style="accent-color:${s.col}"><span style="color:${s.col}">${s.name}</span></label>`).join('');
+  el.querySelectorAll('#graphsSeries input').forEach(c=>c.onchange=()=>{ graphOpts.on=GRAPH_SERIES.map(s=>s.k).filter(k=>k===c.dataset.k?c.checked:graphOpts.on.includes(k)); saveStorySettings(); drawStoryCanvas(); });
+  el.querySelectorAll('[data-g]').forEach(b=>{ const [key,val]=b.dataset.g.split(':'); b.classList.toggle('on',graphOpts[key]===val);
+    b.onclick=()=>{ graphOpts[key]=val; saveStorySettings(); drawStoryCanvas(); }; });
+  ['top','bottom'].forEach(k=>{ const sel=document.getElementById('graphs-'+k); sel.value=graphOpts[k]; sel.onchange=()=>{ graphOpts[k]=sel.value; saveStorySettings(); drawStoryCanvas(); }; });
 }
 
 // ── custom-layout editing helpers ──
@@ -285,7 +299,7 @@ async function fetchStreams(actId){
   if(!actId) return;
   if(streamsCache[actId]){currentStreams=streamsCache[actId];return;}
   try{
-    const data=await api(`/activities/${actId}/streams?keys=time,altitude,distance,velocity_smooth,heartrate,cadence,watts&key_by_type=true`);
+    const data=await api(`/activities/${actId}/streams?keys=time,altitude,distance,velocity_smooth,heartrate,cadence,watts,temp&key_by_type=true`);
     // raw watts jump every second; graphs use a 30-s rolling average
     const w=data&&data.watts&&data.watts.data;
     if(w&&w.length>1){ const sm=[]; let sum=0; for(let i=0;i<w.length;i++){ sum+=w[i]||0; if(i>=30) sum-=w[i-30]||0; sm.push(sum/Math.min(i+1,30)); } data.watts_smooth={data:sm}; }
