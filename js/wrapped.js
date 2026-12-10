@@ -43,13 +43,11 @@ function wrapData(year) {
   const weeks = new Array(Math.ceil((nDays + d.firstDow) / 7)).fill(0); d.daily.forEach((v, i) => { if (v) weeks[Math.floor((i + d.firstDow) / 7)] = 1; });
   run = 0; d.weekStreak = 0; d.weekEnd = -1; weeks.forEach((v, i) => { run = v ? run + 1 : 0; if (run > d.weekStreak) { d.weekStreak = run; d.weekEnd = i; } });
   d.weeks = weeks; d.activeWeeks = weeks.filter(Boolean).length;
-  // months, weekdays, start hours
-  d.months = new Array(12).fill(0); d.monthTime = new Array(12).fill(0); d.dow = new Array(7).fill(0); d.hours = new Array(24).fill(0);
+  // months and weekdays (start times are never shown)
+  d.months = new Array(12).fill(0); d.monthTime = new Array(12).fill(0); d.dow = new Array(7).fill(0);
   ya.forEach(a => { const s = a.start_date_local || a.start_date || '', m = +s.slice(5, 7) - 1, dt = new Date(day(a) + 'T00:00:00Z');
-    d.months[m] += a.distance || 0; d.monthTime[m] += a.moving_time || 0; d.dow[(dt.getUTCDay() + 6) % 7] += a.moving_time || 0; d.hours[+s.slice(11, 13) || 0]++; });
+    d.months[m] += a.distance || 0; d.monthTime[m] += a.moving_time || 0; d.dow[(dt.getUTCDay() + 6) % 7] += a.moving_time || 0; });
   d.bestMonth = d.monthTime.indexOf(Math.max(...d.monthTime)); d.bestDow = d.dow.indexOf(Math.max(...d.dow));
-  const early = d.hours.slice(0, 7).reduce((a, b) => a + b, 0), late = d.hours.slice(19).reduce((a, b) => a + b, 0);
-  d.earlyShare = d.count ? early / d.count : 0; d.lateShare = d.count ? late / d.count : 0;
   // sports by time
   const sp = {}; ya.forEach(a => { const k = a.sport_type || a.type || 'Other'; sp[k] = sp[k] || { n: 0, time: 0, dist: 0 }; sp[k].n++; sp[k].time += a.moving_time || 0; sp[k].dist += a.distance || 0; });
   d.sports = Object.entries(sp).map(([k, v]) => ({ k, ...v })).sort((a, b) => b.time - a.time);
@@ -75,8 +73,6 @@ function wrapData(year) {
   d.type = elevPerKm >= 14 ? ['Mountain Goat', Math.round(elevPerKm) + ' m of climbing for every km ridden']
     : avgRide >= 60 ? ['Diesel Engine', 'Your average ride was ' + Math.round(avgRide) + ' km']
     : d.days >= 200 ? ['Streak Machine', 'Out there ' + d.days + ' days of the year']
-    : d.earlyShare >= 0.5 ? ['Dawn Patrol', Math.round(d.earlyShare * 100) + '% of starts before 7 am']
-    : d.lateShare >= 0.4 ? ['Night Owl', Math.round(d.lateShare * 100) + '% of starts after 7 pm']
     : ['All-Rounder', d.sports.length + ' sports, ' + d.count + ' sessions'];
   d.name = (typeof currentAthlete !== 'undefined' && currentAthlete && [currentAthlete.firstname, currentAthlete.lastname].filter(Boolean).join(' ')) || 'Athlete';
   return d;
@@ -232,9 +228,13 @@ const WRAP_SLIDES = [
   (c, d, t, st, p) => { _frame(c, d, t, p);
     _mono(c, 'YOUR DAY', _P, 420, 30, t.sub); _disp(c, WRAP_DAYS[d.bestDow] + 's', _P - 6, 620, 200, t.ink, 'left', _W - _P * 2);
     _bars(c, t, _P, 720, _W - _P * 2, 300, d.dow, d.bestDow, WRAP_DAYS.map(x => x.slice(0, 3)), p);
-    const pk = d.hours.indexOf(Math.max(...d.hours));
-    _mono(c, 'YOU USUALLY START AROUND', _P, 1200, 30, t.sub); _disp(c, String(pk).padStart(2, '0') + ':00', _P - 6, 1380, 180, t.hi === t.ink ? t.ink : t.hi);
-    _bars(c, t, _P, 1440, _W - _P * 2, 220, d.hours, pk, d.hours.map((_, i) => i % 6 ? '' : String(i).padStart(2, '0')), p, 4); },
+    // weekend against weekday share of the time moving
+    const wk = d.dow[5] + d.dow[6], all = d.dow.reduce((a, b) => a + b, 0) || 1, ws = wk / all, hc = t.hi === t.ink ? t.tiles[1] : t.hi;
+    _mono(c, 'WEEKENDS', _P, 1200, 30, t.sub); _disp(c, Math.round(ws * 100 * _ease(p)) + '%', _P - 6, 1380, 180, hc);
+    _mono(c, 'of your time moving was at the weekend', _P, 1440, 30, t.sub, 'left', 0.02);
+    const bw = (_W - _P * 2) * _ease(p); c.fillStyle = hc; c.beginPath(); c.roundRect(_P, 1500, Math.max(8, bw * ws), 90, 22); c.fill();
+    c.fillStyle = t.sub; c.globalAlpha = 0.5; c.beginPath(); c.roundRect(_P + bw * ws + 8, 1500, Math.max(8, bw * (1 - ws) - 8), 90, 22); c.fill(); c.globalAlpha = 1;
+    _mono(c, 'SAT + SUN', _P, 1640, 22, t.ink); _mono(c, 'MON – FRI', _W - _P, 1640, 22, t.sub, 'right'); },
   // 7 · streaks
   (c, d, t, st, p) => { _frame(c, d, t, p);
     _mono(c, 'LONGEST WEEKLY STREAK', _P, 420, 30, t.sub); _disp(c, _n(d.weekStreak * _ease(p)), _P - 6, 720, 300, t.ink); _disp(c, d.weekStreak === 1 ? 'week in a row' : 'weeks in a row', _P, 850, 80, t.hi === t.ink ? t.sub : t.hi);
