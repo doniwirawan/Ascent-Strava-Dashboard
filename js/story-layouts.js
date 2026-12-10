@@ -411,7 +411,13 @@ function drawLayout(canvas, act, selected, sc, layout) {
   // down so its top margin P lands on SAFE_T (9.6%), with H shortened by the
   // same amount so its bottom margin still ends at ~96%; fills that start at
   // the top edge are stretched back up over the strip the move uncovers.
-  const DY = ['custom', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'].includes(layout) ? 0 : SAFE_T - P;
+  const GRID = ['gauge', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'];
+  const DY = layout === 'custom' || GRID.includes(layout) ? 0 : SAFE_T - P;
+  // Hide Top: a chart template keeps only its bottom part (chart, stats, foot)
+  // and leaves the rest of the card to the photo
+  const TOP_CUT = hideTop && GRID.includes(layout) ? (layout === 'gauge' ? Math.round(H * 0.5) : CH_T - Math.round(70 * S)) : 0;   // the dial reaches higher
+  if (TOP_CUT) { if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
+    ctx.save(); ctx.beginPath(); ctx.rect(0, TOP_CUT, W, H - TOP_CUT); ctx.clip(); }
   if (DY) { ctx.save(); ctx.translate(0, DY); H -= DY;
     const fill = CanvasRenderingContext2D.prototype.fillRect;
     ctx.fillRect = function (x, y, w, h) { if (y <= 0 && y + h > 0) { h += y + DY; y = -DY; } return fill.call(this, x, y, w, h); }; }
@@ -2882,22 +2888,23 @@ function drawLayout(canvas, act, selected, sc, layout) {
        ride was for this rider. IF, TSS and VI underneath. */
     case 'gauge': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const pp = typeof ridePower === 'function' ? ridePower(act) : null;
-      const rest = selected.filter(s => !['norm_power', 'average_watts', 'intensity', 'tss'].includes(s.key)).slice(0, H < 1400 ? 2 : 3);
-      const rowH = Math.round(84 * S), listTop = H - P - rest.length * rowH;
+      const rest = selected.filter(s => !['norm_power', 'average_watts', 'intensity', 'tss'].includes(s.key)).slice(0, 3);
       if (pp && pp.ftp && typeof POWER_ZONES !== 'undefined') {
         const val = pp.np || pp.avg, span = 1.5 * pp.ftp, sweep = Math.PI * 4 / 3, a0 = Math.PI * 5 / 6;
         const angOf = v => a0 + Math.min(Math.max(v, 0), span) / span * sweep;
-        const R = Math.max(Math.round(40 * S), Math.min((W - P * 2) / 2 * 0.92, (listTop - y - Math.round(250 * S)) / 1.62));
-        const cx = W / 2, cy = y + Math.round(60 * S) + R, lw = R * 0.13;
+        // a compact dial anchored to the bottom: IF / TSS / VI sit just above
+        // the stats row and the dial just above them
+        const R = Math.round(250 * S), my = ST_Y - Math.round(164 * S);
+        const cx = W / 2, cy = my - Math.round(130 * S) - R * 0.46, lw = R * 0.13;
         // zone bands
         let lo = 0; ctx.lineWidth = lw; ctx.lineCap = 'butt';
         POWER_ZONES.forEach(z => { const hi = Math.min(z.hi * pp.ftp, span); if (hi > lo) { ctx.strokeStyle = z.color; ctx.beginPath(); ctx.arc(cx, cy, R, angOf(lo) + 0.012, angOf(hi) - 0.012); ctx.stroke(); } lo = hi; });
         // FTP mark
         const fa = angOf(pp.ftp); ctx.strokeStyle = sc.text; ctx.lineWidth = Math.max(1, Math.round(4 * S));
         ctx.beginPath(); ctx.moveTo(cx + Math.cos(fa) * (R - lw * 0.7), cy + Math.sin(fa) * (R - lw * 0.7)); ctx.lineTo(cx + Math.cos(fa) * (R + lw * 0.7), cy + Math.sin(fa) * (R + lw * 0.7)); ctx.stroke();
-        ctx.fillStyle = sc.muted; ctx.font = F(20, 700); ctx.textAlign = 'center'; ctx.fillText('FTP ' + Math.round(pp.ftp), cx + Math.cos(fa) * (R + lw * 1.6), cy + Math.sin(fa) * (R + lw * 1.6) + Math.round(6 * S));
+        ctx.fillStyle = sc.muted; ctx.font = F(18, 700); ctx.textAlign = 'center'; ctx.fillText('FTP ' + Math.round(pp.ftp), cx + Math.cos(fa) * (R + lw * 1.6), cy + Math.sin(fa) * (R + lw * 1.6) + Math.round(6 * S));
         // scale ends
         ctx.font = F(18, 600); ctx.fillText('0', cx + Math.cos(a0) * (R + lw * 1.3), cy + Math.sin(a0) * (R + lw * 1.3) + Math.round(16 * S));
         ctx.fillText(Math.round(span) + ' W', cx + Math.cos(a0 + sweep) * (R + lw * 1.3), cy + Math.sin(a0 + sweep) * (R + lw * 1.3) + Math.round(16 * S));
@@ -2913,12 +2920,12 @@ function drawLayout(canvas, act, selected, sc, layout) {
         ctx.fillStyle = POWER_ZONES[z].color; ctx.font = F(22, 800); ctx.fillText('Z' + (z + 1) + ' ' + POWER_ZONES[z].name, cx, cy + R * 0.46 + Math.round(70 * S));
         // IF / TSS / VI
         const mets = [['IF', pp.if ? pp.if.toFixed(2) : null], ['TSS', pp.tss ? Math.round(pp.tss) + '' : null], ['VI', pp.vi ? pp.vi.toFixed(2) : null], ['Avg', Math.round(pp.avg) + ' W']].filter(m => m[1]).slice(0, 3);
-        const my = cy + R * 0.46 + Math.round(130 * S), cw = (W - P * 2) / mets.length;
+        const cw = (W - P * 2) / mets.length;
         mets.forEach(([k, v], i) => { const mx = P + cw * (i + 0.5);
           ctx.fillStyle = sc.muted; ctx.font = F(20, 700); ctx.letterSpacing = '0.1em'; ctx.fillText(k, mx, my); ctx.letterSpacing = '0px';
-          ctx.fillStyle = sc.text; ctx.font = F(48, 800); ctx.fillText(v, mx, my + Math.round(54 * S)); });
-      } else noPower(y, listTop, act.device_watts ? 'Not enough power rides yet to estimate FTP' : 'No power-meter data on this activity');
-      statList(rest, listTop, rowH);
+          ctx.fillStyle = sc.text; ctx.font = F(44, 800); ctx.fillText(v, mx, my + Math.round(50 * S)); });
+      } else noPower(y, CH_B, act.device_watts ? 'Not enough power rides yet to estimate FTP' : 'No power-meter data on this activity');
+      rewindStats(ST_Y, rest);
       ctx.textAlign = 'left';
       break;
     }
@@ -3346,18 +3353,32 @@ function drawLayout(canvas, act, selected, sc, layout) {
       break;
     }
 
-    /* TOP CLIMB (Rewind style): the ride's biggest continuous rise, found as
-       the largest climb from a low point to a later high point, lifted out of
-       the elevation profile with its time and power. */
+    /* TOP CLIMB (Rewind style): the ride's biggest steady climb, lifted out
+       of the elevation profile with its time and power. A climb runs from a
+       low point up to its top and ends once the road drops more than 10 m
+       (or a tenth of the gain) below that top; a flat run-in is trimmed off
+       the start, and only climbs averaging 3% or more count. */
     case 'topclimb': {
       const alt = currentStreams && currentStreams.altitude && currentStreams.altitude.data;
       const dst = currentStreams && currentStreams.distance && currentStreams.distance.data;
       const tm = currentStreams && currentStreams.time && currentStreams.time.data;
       const n = alt && dst && alt.length === dst.length ? alt.length : 0;
       const sm = []; for (let i = 0; i < n; i++) { const a = Math.max(0, i - 5), b = Math.min(n - 1, i + 5); let s2 = 0; for (let j = a; j <= b; j++) s2 += alt[j]; sm.push(s2 / (b - a + 1)); }
-      let lo = 0, gain = 0, ci = 0, cj = 0;
-      for (let j = 1; j < n; j++) { if (sm[j] < sm[lo]) lo = j; if (sm[j] - sm[lo] > gain) { gain = sm[j] - sm[lo]; ci = lo; cj = j; } }
-      if (gain < 15) { const f = rewindFrame('Top climb of the ride', [[n ? 'No climb' : '…', sc.text]], ''); noPower(f.y, CH_B, n ? 'No climb of 15 m or more on this ride' : 'Loading elevation…'); ctx.textAlign = 'left'; break; }
+      const found = []; let st = 0, pk = 0;
+      for (let j = 1; j < n; j++) {
+        if (sm[j] < sm[st] && pk === st) { st = pk = j; continue; }   // still going down to the foot
+        if (sm[j] > sm[pk]) pk = j;
+        if (sm[pk] - sm[j] > Math.max(10, (sm[pk] - sm[st]) * 0.1)) { found.push([st, pk]); st = pk = j; }
+      }
+      if (pk > st) found.push([st, pk]);
+      let gain = 0, ci = 0, cj = 0;
+      found.forEach(([a, b]) => {
+        // trim a flat run-in: step the start on while the next 300 m rise less than 2%
+        while (a < b) { let k = a; while (k < b && dst[k] - dst[a] < 300) k++; if ((sm[k] - sm[a]) / ((dst[k] - dst[a]) || 1) >= 0.02) break; a = k; }
+        const g = sm[b] - sm[a], d = dst[b] - dst[a];
+        if (g >= 20 && d > 0 && g / d >= 0.03 && g > gain) { gain = g; ci = a; cj = b; }
+      });
+      if (!gain) { const f = rewindFrame('Top climb of the ride', [[n ? 'No climb' : '…', sc.text]], ''); noPower(f.y, CH_B, n ? 'No climb of 20 m at 3% or more on this ride' : 'Loading elevation…'); ctx.textAlign = 'left'; break; }
       const dist = dst[cj] - dst[ci], t = tm && tm.length === n ? tm[cj] - tm[ci] : 0, grade = dist > 0 ? gain / dist * 100 : 0;
       const secs = powerSecs(); let watts = 0;
       if (secs && tm && tm.length === n && t > 0) { let s2 = 0; for (let i = tm[ci]; i < tm[cj] && i < secs.length; i++) s2 += secs[i]; watts = Math.round(s2 / t); }
@@ -3381,5 +3402,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
       break;
     }
   }
+  if (TOP_CUT) ctx.restore();
   if (DY) { delete ctx.fillRect; ctx.restore(); }
 }

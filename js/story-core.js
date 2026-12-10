@@ -26,6 +26,7 @@ let activeScheme = 'transp';
 let customAccent = null; // override accent color
 let activeLayout = 'strip';
 let hideTitle = false, hideDate = false, hideRoute = false, hideLogo = false;
+let hideTop = false;   // chart templates: draw only the bottom part
 let collageCount = 30; // how many stickers the Collage layout scatters
 let collageMinKm = 30; // Collage: only rides at least this many km (0 = all)
 let collageClear = null; // Collage: normalized keep-clear box {x,y=centre, w,h}; null = default
@@ -39,7 +40,7 @@ function saveStorySettings() {
   try {
     localStorage.setItem('story_settings', JSON.stringify({
       layout: activeLayout, scheme: activeScheme, accent: customAccent,
-      stats: [...checkedStats], hT: hideTitle, hD: hideDate, hR: hideRoute, hL: hideLogo,
+      stats: [...checkedStats], hT: hideTitle, hD: hideDate, hR: hideRoute, hL: hideLogo, hTop: hideTop,
       cc: collageCount, cmk: collageMinKm, cclr: collageClear,
     }));
   } catch {}
@@ -52,7 +53,7 @@ function saveStorySettings() {
     if (o.scheme) activeScheme = o.scheme;
     if ('accent' in o) customAccent = o.accent;
     if (Array.isArray(o.stats)) checkedStats = new Set(o.stats);
-    hideTitle = !!o.hT; hideDate = !!o.hD; hideRoute = !!o.hR; hideLogo = !!o.hL;
+    hideTitle = !!o.hT; hideDate = !!o.hD; hideRoute = !!o.hR; hideLogo = !!o.hL; hideTop = !!o.hTop;
     if (typeof o.cc === 'number') collageCount = o.cc;
     if (typeof o.cmk === 'number') collageMinKm = o.cmk;
     if (o.cclr && typeof o.cclr.x === 'number') collageClear = o.cclr;
