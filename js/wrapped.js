@@ -12,12 +12,12 @@ const WRAP_THEMES = {
   mint:   { name: 'Mint',   bg: '#35d06a', ink: '#0d0d0d', sub: 'rgba(0,0,0,0.58)',       hi: '#0d0d0d', tiles: ['#0d0d0d', '#ffffff', '#ffd84d', '#2d34ff', '#ff5ea8'] },
   ember:  { name: 'Ember',  bg: '#140805', ink: '#ffffff', sub: 'rgba(255,255,255,0.56)', hi: '#fc4c02', tiles: ['#fc4c02', '#ffb38a', '#ffe1cc', '#7a1f00', '#ffd84d'], ribbon: true },
 };
-const WRAP_STYLES = [['bento', 'Bento'], ['headline', 'Headline'], ['poster', 'Poster']];
+const WRAP_STYLES = [['bento', 'Bento'], ['headline', 'Headline'], ['poster', 'Poster'], ['glass', 'Glass'], ['ring', 'Ring'], ['pop', 'Pop']];
 const WRAP_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WRAP_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const WRAP_EVEREST = 8849, WRAP_AGUNG = 3031, WRAP_EARTH = 40075, WRAP_NASI = 600; // m, m, km, kcal a plate
 
-let _wrap = { year: null, style: 'bento', theme: 'volt', accent: null, i: 0, playing: true, timer: null, anim: null, data: null };
+let _wrap = { year: null, style: 'bento', theme: 'volt', accent: null, format: 'story', i: 0, playing: true, timer: null, anim: null, data: null };
 try { Object.assign(_wrap, JSON.parse(localStorage.getItem('wrap_prefs') || '{}')); } catch {}
 
 /* ── the numbers ── */
@@ -41,7 +41,8 @@ function wrapData(year) {
   let run = 0; d.streak = 0; d.streakEnd = -1;
   d.daily.forEach((v, i) => { run = v > 0 ? run + 1 : 0; if (run > d.streak) { d.streak = run; d.streakEnd = i; } });
   const weeks = new Array(Math.ceil((nDays + d.firstDow) / 7)).fill(0); d.daily.forEach((v, i) => { if (v) weeks[Math.floor((i + d.firstDow) / 7)] = 1; });
-  run = 0; d.weekStreak = 0; weeks.forEach(v => { run = v ? run + 1 : 0; d.weekStreak = Math.max(d.weekStreak, run); });
+  run = 0; d.weekStreak = 0; d.weekEnd = -1; weeks.forEach((v, i) => { run = v ? run + 1 : 0; if (run > d.weekStreak) { d.weekStreak = run; d.weekEnd = i; } });
+  d.weeks = weeks; d.activeWeeks = weeks.filter(Boolean).length;
   // months, weekdays, start hours
   d.months = new Array(12).fill(0); d.monthTime = new Array(12).fill(0); d.dow = new Array(7).fill(0); d.hours = new Array(24).fill(0);
   ya.forEach(a => { const s = a.start_date_local || a.start_date || '', m = +s.slice(5, 7) - 1, dt = new Date(day(a) + 'T00:00:00Z');
@@ -82,8 +83,22 @@ function wrapData(year) {
 }
 
 /* ── drawing primitives ── */
-const _W = 1080, _H = 1920, _P = 70, _T = 185, _B = 1835;
-const _DISP = '-apple-system, "Helvetica Neue", Arial, sans-serif', _MONO = '"SF Mono", Menlo, Consolas, "Courier New", monospace';
+// cards are laid out in a virtual space: 1080×1920 for a story; a square is
+// drawn 1920×1920 and scaled to 1080, so every card fits it unchanged
+let _W = 1080, _H = 1920, _P = 70; const _T = 185, _B = 1835;
+function _wrapDims() { const sq = _wrap.format === 'square'; _W = sq ? 1920 : 1080; _H = 1920; _P = sq ? 130 : 70; return sq ? 1080 / 1920 : 1; }
+const _DISP = '"Bricolage Grotesque", -apple-system, "Helvetica Neue", Arial, sans-serif', _MONO = '"Geist Mono", "SF Mono", Menlo, Consolas, monospace';
+// the card fonts, fetched once when Year in Sport first opens
+let _wrapFontsP = null;
+function _wrapFonts() {
+  if (_wrapFontsP) return _wrapFontsP;
+  const l = document.createElement('link'); l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Geist+Mono:wght@500;600&display=swap';
+  document.head.appendChild(l);
+  _wrapFontsP = new Promise(r => { l.onload = r; l.onerror = r; setTimeout(r, 4000); })
+    .then(() => Promise.all(['800 100px "Bricolage Grotesque"', '700 40px "Bricolage Grotesque"', '500 30px "Bricolage Grotesque"', '600 30px "Geist Mono"'].map(f => document.fonts.load(f).catch(() => {}))));
+  return _wrapFontsP;
+}
 const _lum = c => { const m = /^#([0-9a-f]{6})/i.exec(c); if (!m) return 0; const v = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)); return 0.299 * v[0] + 0.587 * v[1] + 0.114 * v[2]; };
 const _on = c => _lum(c) > 150 ? '#111111' : '#ffffff';
 const _ease = p => 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 3);
@@ -91,13 +106,19 @@ const _n = v => Math.round(v).toLocaleString('en-US');
 const _pct = (a, b) => b ? Math.round((a - b) / b * 100) : null;
 
 function _mono(c, t, x, y, sz0, col, align, ls) { const sz = Math.round(sz0 * 1.15); c.font = `600 ${sz}px ${_MONO}`; c.fillStyle = col; c.textAlign = align || 'left'; c.letterSpacing = (ls == null ? 0.12 : ls) + 'em'; c.fillText(t, x, y); c.letterSpacing = '0px'; }
-function _disp(c, t, x, y, sz, col, align, maxW, wt) { let s = sz; c.font = `${wt || 900} ${s}px ${_DISP}`; c.letterSpacing = '-0.04em';
-  while (maxW && s > 20 && c.measureText(t).width > maxW) { s -= 4; c.font = `${wt || 900} ${s}px ${_DISP}`; }
+function _disp(c, t, x, y, sz, col, align, maxW, wt) { let s = sz; wt = Math.min(800, wt || 800); c.font = `${wt} ${s}px ${_DISP}`; c.letterSpacing = '-0.025em';
+  while (maxW && s > 20 && c.measureText(t).width > maxW) { s -= 4; c.font = `${wt} ${s}px ${_DISP}`; }
   c.fillStyle = col; c.textAlign = align || 'left'; c.fillText(t, x, y); c.letterSpacing = '0px'; return s; }
 function _ribbon(c, t, p) { if (!t.ribbon) return; c.save(); c.globalAlpha = 0.9; c.strokeStyle = t.hi; c.lineCap = 'round';
-  c.lineWidth = 80; c.beginPath(); c.moveTo(-100, 330); c.bezierCurveTo(300, 200 + 40 * Math.sin(p * 3), 700, 400, 1180, 260); c.stroke(); c.restore(); }
+  c.lineWidth = 80; const k = _W / 1080; c.beginPath(); c.moveTo(-100, 330); c.bezierCurveTo(300 * k, 200 + 40 * Math.sin(p * 3), 700 * k, 400, 1180 * k, 260); c.stroke(); c.restore(); }
 function _frame(c, d, t, p) {
   c.fillStyle = t.bg; c.fillRect(0, 0, _W, _H); _ribbon(c, t, p);
+  const st = _wrap.style;
+  if (st === 'glass') { c.strokeStyle = t.ink; c.globalAlpha = 0.045; c.lineWidth = 1.5;
+    for (let g = 60; g < _W; g += 60) { c.beginPath(); c.moveTo(g, 0); c.lineTo(g, _H); c.stroke(); } for (let g = 60; g < _H; g += 60) { c.beginPath(); c.moveTo(0, g); c.lineTo(_W, g); c.stroke(); } c.globalAlpha = 1; }
+  if (st === 'pop') { c.save(); c.translate(_W * 0.86, _H * 0.9); c.rotate(p * 0.25); c.fillStyle = t.ink; c.globalAlpha = 0.07;
+    for (let r = 0; r < 18; r++) { c.rotate(Math.PI * 2 / 18); c.beginPath(); c.moveTo(0, 0); c.lineTo(1500, -110); c.lineTo(1500, 110); c.closePath(); c.fill(); } c.restore();
+    const g = c.createLinearGradient(0, 0, _W, _H * 0.6); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.45, 'rgba(255,255,255,0.10)'); g.addColorStop(0.55, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, _W, _H); }
   _mono(c, d.name.toUpperCase(), _P, _T, 26, t.sub); _mono(c, String(d.year), _W - _P, _T, 26, t.sub, 'right');
   c.fillStyle = t.ink; c.fillRect(_P, _B - 22, 18, 18); _mono(c, 'ascent', _P + 32, _B - 4, 24, t.ink, 'left', 0.04); _mono(c, 'YEAR IN SPORT ' + d.year, _W - _P, _B - 4, 24, t.sub, 'right');
 }
@@ -109,6 +130,15 @@ function _fact(c, st, t, x, y, w, h, label, value, idx, sub) {
   else if (st === 'headline') { const lit = idx === 0; c.lineWidth = 3; c.strokeStyle = t.ink; c.fillStyle = lit ? t.tiles[0] : 'transparent';
     c.beginPath(); c.roundRect(x, y, w, h, 18); if (lit) c.fill(); c.stroke(); const ink = lit ? _on(t.tiles[0]) : t.ink;
     _mono(c, label, x + 24, y + 42, 20, lit ? ink : t.sub); _disp(c, value, x + 22, y + h - (sub ? 60 : 28), Math.min(92, h * 0.46), ink, 'left', w - 44); if (sub) _mono(c, sub, x + 24, y + h - 24, 19, lit ? ink : t.sub, 'left', 0.04); }
+  else if (st === 'glass') { c.fillStyle = t.ink; c.globalAlpha = 0.07; c.beginPath(); c.roundRect(x, y, w, h, 26); c.fill(); c.globalAlpha = 0.14; c.strokeStyle = t.ink; c.lineWidth = 2; c.stroke(); c.globalAlpha = 1;
+    c.fillStyle = idx ? fill : t.hi; c.beginPath(); c.arc(x + 32, y + 44, 7, 0, Math.PI * 2); c.fill();
+    c.font = `500 26px ${_DISP}`; c.fillStyle = t.sub; c.textAlign = 'left'; c.fillText(label.charAt(0) + label.slice(1).toLowerCase(), x + 50, y + 53);
+    _disp(c, value, x + 26, y + h - (sub ? 62 : 32), Math.min(84, h * 0.42), t.ink, 'left', w - 52, 700); if (sub) { c.font = `500 22px ${_DISP}`; c.fillStyle = t.sub; c.fillText(sub, x + 28, y + h - 26); } }
+  else if (st === 'ring') { c.fillStyle = idx ? fill : t.hi; c.beginPath(); c.roundRect(x, y + 14, 8, h - 28, 4); c.fill();
+    _mono(c, label, x + 30, y + 46, 22, t.sub); _disp(c, value, x + 28, y + h - (sub ? 56 : 24), Math.min(96, h * 0.5), t.ink, 'left', w - 56);
+    if (sub) _mono(c, sub, x + 30, y + h - 18, 20, idx ? t.sub : (t.hi === t.ink ? t.ink : t.hi), 'left', 0.02); }
+  else if (st === 'pop') { c.save(); c.translate(x + w / 2, y + h / 2); c.rotate((idx % 2 ? 1 : -1) * 0.025); c.fillStyle = fill; c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, Math.min(h / 2, 70)); c.fill();
+    _mono(c, label, -w / 2 + 40, -h / 2 + 52, 22, _on(fill)); _disp(c, value, -w / 2 + 38, h / 2 - (sub ? 62 : 34), Math.min(110, h * 0.5), _on(fill), 'left', w - 80); if (sub) _mono(c, sub, -w / 2 + 40, h / 2 - 28, 20, _on(fill), 'left', 0.04); c.restore(); }
   else { c.fillStyle = t.ink; c.fillRect(x, y, w, 3); _mono(c, label, x, y + h / 2 + 10, 22, t.sub);
     _disp(c, value, x + w, y + h / 2 + 30, Math.min(96, h * 0.6), t.ink, 'right', w * 0.6); if (sub && w > 600) _mono(c, sub, x, y + h / 2 + 40, 18, t.sub, 'left', 0.04); }
 }
@@ -119,6 +149,14 @@ function _dots(c, d, t, x, y, w, h, p, mark) {
     if (i < 0) continue; const v = i < shown ? d.daily[i] : 0, hot = mark && mark(i);
     c.fillStyle = v ? (hot ? t.ink : t.hi) : t.sub; c.globalAlpha = v ? 0.35 + 0.65 * Math.min(1, v / mx * 1.6) : 0.18;
     c.beginPath(); c.roundRect(cx - r, cy - r, r * 2, r * 2, r * 0.35); c.fill(); }
+  c.globalAlpha = 1;
+}
+// one pill per week of the year, the longest weekly streak lit
+function _weeks(c, d, t, x, y, w, p) {
+  const n = d.weeks.length, per = Math.ceil(n / 4), cw = w / per, s0 = d.weekEnd - d.weekStreak + 1, shown = n * _ease(p);
+  d.weeks.forEach((v, i) => { const cx = x + (i % per) * cw, cy = y + Math.floor(i / per) * 100, hot = i >= s0 && i <= d.weekEnd;
+    c.globalAlpha = i < shown ? (v ? 1 : 0.18) : 0.1; c.fillStyle = hot ? (t.hi === t.ink ? t.tiles[1] : t.hi) : v ? t.ink : t.sub;
+    c.beginPath(); c.roundRect(cx + cw * 0.12, cy, cw * 0.76, 76, cw * 0.3); c.fill(); });
   c.globalAlpha = 1;
 }
 function _bars(c, t, x, y, w, h, vals, hiIdx, labels, p, round) {
@@ -186,11 +224,11 @@ const WRAP_SLIDES = [
     _bars(c, t, _P, 1440, _W - _P * 2, 220, d.hours, pk, d.hours.map((_, i) => i % 6 ? '' : String(i).padStart(2, '0')), p, 4); },
   // 7 · streaks
   (c, d, t, st, p) => { _frame(c, d, t, p);
-    _mono(c, 'LONGEST STREAK', _P, 420, 30, t.sub); _disp(c, _n(d.streak * _ease(p)), _P - 6, 720, 300, t.ink); _disp(c, d.streak === 1 ? 'day in a row' : 'days in a row', _P, 850, 80, t.hi === t.ink ? t.sub : t.hi);
-    const s0 = d.streakEnd - d.streak + 1;
-    _dots(c, d, t, _P, 980, _W - _P * 2, 420, p, i => i >= s0 && i <= d.streakEnd);
-    _fact(c, st, t, _P, 1460, (_W - _P * 2 - 24) / 2, 220, 'WEEKS IN A ROW', _n(d.weekStreak), 1);
-    _fact(c, st, t, _P + (_W - _P * 2 + 24) / 2, 1460, (_W - _P * 2 - 24) / 2, 220, 'DAYS ACTIVE', _n(d.days), 2); },
+    _mono(c, 'LONGEST WEEKLY STREAK', _P, 420, 30, t.sub); _disp(c, _n(d.weekStreak * _ease(p)), _P - 6, 720, 300, t.ink); _disp(c, d.weekStreak === 1 ? 'week in a row' : 'weeks in a row', _P, 850, 80, t.hi === t.ink ? t.sub : t.hi);
+    _mono(c, d.weekStreak >= 8 ? 'Rest weeks? Not this year.' : 'Every week counts. Keep it going.', _P, 930, 32, t.sub, 'left', 0.02);
+    _weeks(c, d, t, _P, 1010, _W - _P * 2, p);
+    _fact(c, st, t, _P, 1460, (_W - _P * 2 - 24) / 2, 220, 'ACTIVE WEEKS', d.activeWeeks + '/' + d.weeks.length, 1);
+    _fact(c, st, t, _P + (_W - _P * 2 + 24) / 2, 1460, (_W - _P * 2 - 24) / 2, 220, 'DAYS IN A ROW', _n(d.streak), 2); },
   // 8 · top achievements
   (c, d, t, st, p) => { _frame(c, d, t, p);
     _mono(c, 'TOP ACHIEVEMENTS', _P, 420, 30, t.sub); _disp(c, 'Your big days', _P - 6, 560, 130, t.ink, 'left', _W - _P * 2);
@@ -225,7 +263,7 @@ function wrapSummary(c, d, t, st, p) {
     _disp(c, _n(d.dist / 1000 * k), _P - 8, 640, 260, t.hi === t.ink ? t.ink : t.hi, 'left', w);
     _disp(c, 'km. ' + _n(d.days) + ' days out there.', _P, 740, 70, t.ink, 'left', w, 800);
     const h2 = (w - 24) / 2;
-    [['STREAK', d.streak + ' days'], ['CLIMBED', _n(d.elev) + ' m'], ['BEST MONTH', WRAP_MONTHS[d.bestMonth]], ['BEST DAY', WRAP_DAYS[d.bestDow]], ['HOURS', _n(d.time / 3600)], ['ATHLETE TYPE', d.type[0]]]
+    [['WEEK STREAK', d.weekStreak + ' weeks'], ['CLIMBED', _n(d.elev) + ' m'], ['BEST MONTH', WRAP_MONTHS[d.bestMonth]], ['BEST DAY', WRAP_DAYS[d.bestDow]], ['HOURS', _n(d.time / 3600)], ['ATHLETE TYPE', d.type[0]]]
       .forEach(([l, v], i) => _fact(c, st, t, x + (i % 2) * (h2 + 24), 830 + Math.floor(i / 2) * 210, h2, 186, l, v, i === 0 ? 0 : i));
     _dots(c, d, t, x, 1500, w, 230, 1);
   } else if (st === 'poster') {
@@ -235,13 +273,45 @@ function wrapSummary(c, d, t, st, p) {
     d.sports.slice(0, 4).forEach((s, i) => { _mono(c, String(i + 1), x, 790 + i * 56, 24, t.sub, 'left', 0); _disp(c, s.k.replace(/([a-z])([A-Z])/g, '$1 $2'), x + 34, 792 + i * 56, 40, t.ink, 'left', w / 2 - 50, 800); });
     _disp(c, WRAP_MONTHS[d.bestMonth], x + w / 2, 792, 40, t.ink, 'left', w / 2, 800); _mono(c, 'Best month', x + w / 2, 832, 22, t.sub, 'left', 0);
     _disp(c, WRAP_DAYS[d.bestDow] + 's', x + w / 2, 900, 40, t.ink, 'left', w / 2, 800); _mono(c, 'Best day', x + w / 2, 940, 22, t.sub, 'left', 0);
-    [['KILOMETRES', _n(d.dist / 1000 * k)], ['HOURS', _n(d.time / 3600 * k)], ['METRES CLIMBED', _n(d.elev * k)], ['DAY STREAK', _n(d.streak)]]
+    [['KILOMETRES', _n(d.dist / 1000 * k)], ['HOURS', _n(d.time / 3600 * k)], ['METRES CLIMBED', _n(d.elev * k)], ['WEEK STREAK', _n(d.weekStreak)]]
       .forEach(([l, v], i) => _fact(c, st, t, x, 1060 + i * 170, w, 170, l, v, i));
+  } else if (st === 'glass') {
+    _disp(c, 'My ' + d.year, _P, 380, 110, t.ink, 'left', w, 700); c.font = `500 34px ${_DISP}`; c.fillStyle = t.sub; c.textAlign = 'left'; c.fillText(d.year + ' Year in Sport · ' + d.type[0], _P, 440);
+    c.fillStyle = t.ink; c.globalAlpha = 0.07; c.beginPath(); c.roundRect(x, 490, w, 300, 26); c.fill(); c.globalAlpha = 1;
+    _dots(c, d, t, x + 26, 515, w - 52, 210, p); c.font = `500 24px ${_DISP}`; c.fillStyle = t.sub; c.fillText(d.days + ' active days in ' + d.year, x + 28, 765);
+    const hw = (w - 24) / 2, top = d.sports[0] ? d.sports[0].k.replace(/([a-z])([A-Z])/g, '$1 $2') : '–';
+    [['WEEK STREAK', d.weekStreak + ' weeks'], ['KILOMETRES', _n(d.dist / 1000 * k)], ['HOURS MOVING', _n(d.time / 3600 * k)], ['CLIMBED', _n(d.elev * k) + ' m'],
+     ['BEST MONTH', WRAP_MONTHS[d.bestMonth]], ['BEST DAY', WRAP_DAYS[d.bestDow]], ['TOP SPORT', top], ['ATHLETE TYPE', d.type[0]]]
+      .forEach(([l, v], i) => _fact(c, st, t, x + (i % 2) * (hw + 24), 820 + Math.floor(i / 2) * 230, hw, 206, l, v, i));
+  } else if (st === 'ring') {
+    // Strava's weekly-streak ring: arc = share of the year's weeks active
+    const cx = _W / 2, cy = 720, R = 250, frac = d.activeWeeks / d.weeks.length * k, hc = t.hi === t.ink ? t.tiles[1] : t.hi;
+    c.lineCap = 'round'; c.lineWidth = 46; c.strokeStyle = t.sub; c.globalAlpha = 0.25; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+    c.strokeStyle = hc; c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); c.stroke();
+    _mono(c, 'LONGEST WEEKLY STREAK', cx, 420, 24, t.sub, 'center'); _disp(c, _n(d.weekStreak * k), cx, cy + 70, 210, t.ink, 'center', R * 1.5); _mono(c, 'WEEKS', cx, cy + 130, 30, t.sub, 'center');
+    _mono(c, d.activeWeeks + ' of ' + d.weeks.length + ' weeks active', cx, cy + R + 90, 30, t.ink, 'center', 0.04);
+    const rows = [['TOTAL DAYS ACTIVE', _n(d.days), d.prev && d.prev.days], ['TOTAL DISTANCE', fmtD(d.dist), d.prev && d.prev.dist, d.dist], ['TOTAL TIME', _n(d.time / 3600) + ' hrs', d.prev && d.prev.time, d.time], ['TOTAL ELEVATION', _n(d.elev) + ' m', d.prev && d.prev.elev, d.elev]];
+    rows.forEach(([l, v, before, now], i) => { const pc = before ? _pct(now == null ? d.days : now, before) : null;
+      _fact(c, st, t, x + (i % 2) * (w / 2 + 12), 1130 + Math.floor(i / 2) * 290, w / 2 - 12, 250, l, v, i, pc == null ? '' : (pc >= 0 ? '▲ ' : '▼ ') + Math.abs(pc) + '% vs ' + (d.year - 1)); });
+  } else if (st === 'pop') {
+    // unwrapped-style: a line of copy, one huge number, then ranked pills
+    _disp(c, 'Breaks?', _P, 380, 64, t.ink, 'left', w, 800); _disp(c, "Where we're going we don't need breaks.", _P, 450, 46, t.ink, 'left', w, 700);
+    _disp(c, _n(d.weekStreak * k), _P - 8, 690, 230, t.hi === t.ink ? t.ink : t.hi); c.font = `800 230px ${_DISP}`; c.letterSpacing = '-0.025em'; const nw = c.measureText(_n(d.weekStreak)).width; c.letterSpacing = '0px';
+    _disp(c, 'weeks', _P + nw + 10, 690, 80, t.ink, 'left', w - nw, 800); _mono(c, 'IN A ROW, ACTIVE EVERY WEEK', _P, 750, 26, t.ink);
+    _mono(c, 'MY TOP SPORTS', _P, 850, 24, t.ink);
+    const sp = d.sports.slice(0, 4), tot = d.time || 1;
+    sp.forEach((s, i) => { const pw = w * (1 - i * 0.14) * _ease(p * 1.5 - i * 0.12), yy = 880 + i * 130, fill = t.tiles[(i + 1) % t.tiles.length];
+      c.fillStyle = fill; c.beginPath(); c.roundRect(x, yy, Math.max(140, pw), 110, 55); c.fill();
+      _disp(c, '#' + (i + 1) + ' ' + s.k.replace(/([a-z])([A-Z])/g, '$1 $2'), x + 40, yy + 72, 48, _on(fill), 'left', Math.max(100, pw - 200), 800);
+      _mono(c, Math.round(s.time / tot * 100) + '%', x + Math.max(140, pw) - 36, yy + 68, 26, _on(fill), 'right', 0); });
+    const hw = (w - 24) / 2;
+    _fact(c, st, t, x, 1440, hw, 250, 'KILOMETRES', _n(d.dist / 1000 * k), 0);
+    _fact(c, st, t, x + hw + 24, 1440, hw, 250, 'CLIMBED', _n(d.elev / 1000 * k) + 'k m', 1);
   } else {
     const hw = (w - 24) / 2, tw = (w - 48) / 3;
     _disp(c, 'My ' + d.year, _P, 390, 120, t.ink); _mono(c, d.type[0].toUpperCase(), _W - _P, 380, 24, t.sub, 'right');
     _fact(c, st, t, x, 450, hw, 330, 'KILOMETRES', _n(d.dist / 1000 * k), 0);
-    _fact(c, st, t, x + hw + 24, 450, hw, 330, 'DAY STREAK', _n(d.streak), 1, 'days in a row');
+    _fact(c, st, t, x + hw + 24, 450, hw, 330, 'WEEK STREAK', _n(d.weekStreak), 1, 'weeks in a row');
     _fact(c, st, t, x, 804, tw, 250, 'BEST MONTH', WRAP_MONTHS[d.bestMonth].slice(0, 3), 2);
     _fact(c, st, t, x + tw + 24, 804, tw, 250, 'BEST DAY', WRAP_DAYS[d.bestDow].slice(0, 3), 3);
     _fact(c, st, t, x + (tw + 24) * 2, 804, tw, 250, 'CLIMBED', _n(d.elev / 1000) + 'k', 4, 'metres');
@@ -266,6 +336,7 @@ function _wrapEl() {
       <div class="wrap-head"><div><div class="wrap-kicker">Ascent</div><div class="wrap-title">Year in Sport</div></div><button class="wrap-x" type="button" aria-label="Close" onclick="closeWrapped()">✕</button></div>
       <label class="wrap-lbl">Year</label><select id="wrapYear" class="wrap-select"></select>
       <label class="wrap-lbl">Style</label><div class="wrap-chips" id="wrapStyles"></div>
+      <label class="wrap-lbl">Format</label><div class="wrap-chips" id="wrapFormats"></div>
       <label class="wrap-lbl">Colour</label><div class="wrap-swatches" id="wrapThemes"></div>
       <label class="wrap-lbl">Accent</label><div class="wrap-accent"><input type="color" id="wrapAccent" aria-label="Accent colour"><button type="button" class="wrap-chip" id="wrapAccentReset">Theme default</button></div>
       <div class="wrap-actions">
@@ -273,8 +344,10 @@ function _wrapEl() {
         <button class="wrap-btn wrap-primary" type="button" onclick="wrapDownload()">Download card</button>
         <button class="wrap-btn" type="button" onclick="wrapDownloadAll()">Download all</button>
         <button class="wrap-btn" type="button" id="wrapShare" onclick="wrapShare()">Share</button>
+        <button class="wrap-btn wrap-video" type="button" id="wrapVideo" onclick="wrapVideo()">▶ Make video with music</button>
       </div>
-      <div class="wrap-note">Tap the sides of the card to move. Every card is a 1080×1920 story.</div>
+      <a class="wrap-vlink" id="wrapVLink" style="display:none"></a>
+      <div class="wrap-note">Tap the sides of the card to move. Cards save as 1080×1920 stories or 1080×1080 squares.</div>
     </div></div>`;
   document.body.appendChild(m);
   m.querySelector('.wrap-prev').onclick = () => wrapGo(_wrap.i - 1);
@@ -285,12 +358,15 @@ function _wrapEl() {
   if (!(navigator.canShare)) m.querySelector('#wrapShare').style.display = 'none';
   return m;
 }
-function _wrapSave() { try { localStorage.setItem('wrap_prefs', JSON.stringify({ style: _wrap.style, theme: _wrap.theme, accent: _wrap.accent })); } catch {} }
+function _wrapSave() { try { localStorage.setItem('wrap_prefs', JSON.stringify({ style: _wrap.style, theme: _wrap.theme, accent: _wrap.accent, format: _wrap.format })); } catch {} }
 function _wrapControls() {
   const ys = wrapYears(), sel = document.getElementById('wrapYear');
   sel.innerHTML = ys.map(y => `<option value="${y}"${String(y) === String(_wrap.year) ? ' selected' : ''}>${y}</option>`).join('');
   sel.onchange = () => { _wrap.year = sel.value; _wrap.data = wrapData(_wrap.year); wrapGo(0); };
   document.getElementById('wrapStyles').innerHTML = WRAP_STYLES.map(([k, n]) => `<button type="button" class="wrap-chip${k === _wrap.style ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
+  document.getElementById('wrapFormats').innerHTML = [['story', 'Story 9:16'], ['square', 'Square 1:1']].map(([k, n]) => `<button type="button" class="wrap-chip${k === _wrap.format ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
+  document.querySelectorAll('#wrapFormats .wrap-chip').forEach(b => b.onclick = () => { _wrap.format = b.dataset.k; _wrapSave(); _wrapControls(); wrapGo(_wrap.i, true); });
+  document.querySelector('.wrap-stage').classList.toggle('sq', _wrap.format === 'square');
   document.querySelectorAll('#wrapStyles .wrap-chip').forEach(b => b.onclick = () => { _wrap.style = b.dataset.k; _wrapSave(); _wrapControls(); wrapGo(_wrap.i, true); });
   document.getElementById('wrapThemes').innerHTML = Object.entries(WRAP_THEMES).map(([k, t]) => `<button type="button" class="wrap-swatch${k === _wrap.theme ? ' on' : ''}" data-k="${k}" title="${t.name}" style="background:${t.bg};box-shadow:inset 0 0 0 6px ${t.bg}, inset 0 0 0 30px ${t.hi === t.ink ? t.tiles[1] : t.hi}"></button>`).join('');
   document.querySelectorAll('#wrapThemes .wrap-swatch').forEach(b => b.onclick = () => { _wrap.theme = b.dataset.k; _wrapSave(); _wrapControls(); wrapGo(_wrap.i, true); });
@@ -302,7 +378,8 @@ function _wrapControls() {
 }
 // the theme with a picked accent in place of its highlight and first tile
 function _wrapTheme() { const t = WRAP_THEMES[_wrap.theme]; return _wrap.accent ? { ...t, hi: _wrap.accent, tiles: [_wrap.accent, ...t.tiles.slice(1)] } : t; }
-function _wrapDraw(canvas, i, p) { const c = canvas.getContext('2d'); c.clearRect(0, 0, _W, _H); WRAP_SLIDES[i](c, _wrap.data, _wrapTheme(), _wrap.style, p); }
+function _wrapDraw(canvas, i, p) { const k = _wrapDims(), h = Math.round(_H * k); if (canvas.width !== 1080 || canvas.height !== h) { canvas.width = 1080; canvas.height = h; }
+  const c = canvas.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, _W, _H); WRAP_SLIDES[i](c, _wrap.data, _wrapTheme(), _wrap.style, p); }
 function _wrapTimer() {
   clearTimeout(_wrap.timer); document.getElementById('wrapPlay').textContent = _wrap.playing ? 'Pause' : 'Play';
   const bar = document.querySelector(`#wrapBars span:nth-child(${_wrap.i + 1}) i`);
@@ -322,14 +399,132 @@ function openWrapped() {
   if (typeof acts === 'undefined' || !acts.length) { if (typeof setStatus === 'function') setStatus('Load your activities first', 'error'); return; }
   const ys = wrapYears(); if (!ys.includes(String(_wrap.year))) _wrap.year = ys[0];
   _wrap.data = wrapData(_wrap.year); const m = _wrapEl(); _wrapControls(); m.classList.add('open'); document.body.style.overflow = 'hidden'; wrapGo(0);
+  _wrapFonts().then(() => { if (m.classList.contains('open')) wrapGo(_wrap.i, true); });
 }
-function closeWrapped() { const m = document.getElementById('wrapModal'); if (!m) return; m.classList.remove('open'); document.body.style.overflow = ''; clearTimeout(_wrap.timer); cancelAnimationFrame(_wrap.anim); }
-function _wrapBlob(i) { const cv = document.createElement('canvas'); cv.width = _W; cv.height = _H; _wrapDraw(cv, i, 1); return new Promise(r => cv.toBlob(r, 'image/png')); }
-function _wrapFile(i) { return `ascent-${_wrap.data.year}-in-sport-${String(i + 1).padStart(2, '0')}.png`; }
+function closeWrapped() { const m = document.getElementById('wrapModal'); if (!m) return; if (_wv) _wv.stop(); m.classList.remove('open'); document.body.style.overflow = ''; clearTimeout(_wrap.timer); cancelAnimationFrame(_wrap.anim); }
+function _wrapBlob(i) { const cv = document.createElement('canvas'); _wrapDraw(cv, i, 1); return new Promise(r => cv.toBlob(r, 'image/png')); }
+function _wrapFile(i) { return `ascent-${_wrap.data.year}-in-sport-${_wrap.format === 'square' ? 'square-' : ''}${String(i + 1).padStart(2, '0')}.png`; }
 async function wrapDownload(i = _wrap.i) { const b = await _wrapBlob(i), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = _wrapFile(i); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 async function wrapDownloadAll() { for (let i = 0; i < WRAP_SLIDES.length; i++) { await wrapDownload(i); await new Promise(r => setTimeout(r, 350)); } }
 async function wrapShare() {
   const b = await _wrapBlob(_wrap.i), f = new File([b], _wrapFile(_wrap.i), { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: 'My ' + _wrap.data.year + ' in sport' }); } catch {} }
   else wrapDownload();
+}
+
+/* ── the video: intro, every card animating in on the beat, outro, and an
+   original synth track made with Web Audio, recorded off the canvas with
+   MediaRecorder (MP4 where the browser can, else WebM) and downloaded ── */
+const WV_BPM = 120, WV_BEAT = 60 / WV_BPM, WV_INTRO = 4 * WV_BEAT * 2, WV_SLIDE = 6 * WV_BEAT, WV_OUTRO = 4 * WV_BEAT * 2, WV_TR = 0.5;
+let _wv = null;
+function _wvTotal() { return WV_INTRO + WRAP_SLIDES.length * WV_SLIDE + WV_OUTRO; }
+// seeded confetti so every render is the same
+const _wvBits = Array.from({ length: 70 }, (_, i) => { const r = k => (Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1; const a = Math.abs;
+  return { x: a(r(1)), y: a(r(2)), s: 10 + a(r(3)) * 22, v: 0.25 + a(r(4)) * 0.5, rot: a(r(5)) * 6, c: Math.floor(a(r(6)) * 5) }; });
+function _wvConfetti(c, t, tt, alpha) { c.save(); c.globalAlpha = alpha;
+  _wvBits.forEach(b => { const y = ((b.y + tt * b.v * 0.35) % 1.1 - 0.05) * _H, x = b.x * _W + Math.sin(tt * 2 + b.rot) * 30;
+    c.save(); c.translate(x, y); c.rotate(b.rot + tt * 2 * b.v); c.fillStyle = t.tiles[b.c % t.tiles.length]; c.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); c.restore(); });
+  c.restore(); }
+function _wvRays(c, t, tt, alpha) { c.save(); c.translate(_W / 2, _H * 0.42); c.rotate(tt * 0.3); c.fillStyle = t.hi === t.ink ? t.tiles[1] : t.hi; c.globalAlpha = alpha;
+  for (let r = 0; r < 16; r++) { c.rotate(Math.PI / 8); c.beginPath(); c.moveTo(0, 0); c.lineTo(2400, -150); c.lineTo(2400, 150); c.closePath(); c.fill(); } c.restore(); }
+// intro and outro scenes, drawn in the same virtual space as the cards
+function _wvScene(canvas, kind, lt) {
+  const k = _wrapDims(), c = canvas.getContext('2d'), t = _wrapTheme(), d = _wrap.data, hc = t.hi === t.ink ? t.tiles[1] : t.hi;
+  if (canvas.width !== 1080 || canvas.height !== Math.round(_H * k)) { canvas.width = 1080; canvas.height = Math.round(_H * k); }
+  c.setTransform(k, 0, 0, k, 0, 0); c.fillStyle = t.bg; c.fillRect(0, 0, _W, _H);
+  if (kind === 'intro') {
+    _wvRays(c, t, lt, 0.12 * _ease(lt / 1.5)); _wvConfetti(c, t, lt, _ease((lt - 2) / 1));
+    const a = _ease(lt / 0.9), b = _ease((lt - 1) / 0.8), e = _ease((lt - 2.2) / 0.8), cy = _H * 0.44;
+    _mono(c, d.name.toUpperCase(), _W / 2, cy - 330, 30, t.sub, 'center'); c.globalAlpha = a;
+    const word = 'YEAR IN SPORT'; c.font = `600 ${Math.round(40 * 1.15)}px ${_MONO}`; let x0 = _W / 2 - c.measureText(word).width * 0.6;
+    [...word].forEach((ch, i) => { const ca = _ease((lt - i * 0.05) / 0.4); c.globalAlpha = ca; _mono(c, ch, x0, cy - 200 + (1 - ca) * 40, 40, t.ink, 'left', 0); c.font = `600 ${Math.round(40 * 1.15)}px ${_MONO}`; x0 += c.measureText(ch).width * 1.2; });
+    c.globalAlpha = 1; c.save(); c.translate(_W / 2, cy + 120); const sc = 0.4 + 0.6 * b + 0.04 * Math.sin(lt * 4) * b; c.scale(sc, sc); c.globalAlpha = b;
+    _disp(c, String(d.year), 0, 0, 380, t.ink, 'center'); c.restore(); c.globalAlpha = e;
+    _disp(c, 'Let’s rewind.', _W / 2, cy + 330, 90, hc, 'center', _W - _P * 2); c.globalAlpha = 1;
+  } else {
+    _wvRays(c, t, lt, 0.1); _wvConfetti(c, t, lt + 3, 0.9);
+    const a = _ease(lt / 0.8), b = _ease((lt - 0.8) / 0.8), cy = _H * 0.44; c.globalAlpha = a;
+    _disp(c, 'That was ' + d.year + '.', _W / 2, cy, 130, t.ink, 'center', _W - _P * 2); c.globalAlpha = b;
+    _disp(c, 'See you on the road in ' + (d.year + 1) + '.', _W / 2, cy + 130, 64, hc, 'center', _W - _P * 2, 700);
+    _mono(c, _n(d.dist / 1000) + ' KM · ' + _n(d.time / 3600) + ' H · ' + _n(d.elev) + ' M', _W / 2, cy + 260, 30, t.sub, 'center');
+    c.fillStyle = t.ink; c.fillRect(_W / 2 - 110, _B - 140, 26, 26); _mono(c, 'ascent', _W / 2 - 70, _B - 116, 44, t.ink, 'left', 0.02); c.globalAlpha = 1;
+  }
+  const fade = kind === 'outro' ? _ease((lt - (WV_OUTRO - 0.6)) / 0.6) : 1 - _ease(lt / 0.4);   // black in at the start, out at the end
+  if (fade > 0) { c.globalAlpha = fade; c.fillStyle = '#000'; c.fillRect(0, 0, _W, _H); c.globalAlpha = 1; }
+}
+// the next scene opens as a growing circle, settling from a slight zoom
+function _wvWipe(o, out, A, lt) { const e = _ease(lt / WV_TR), r = Math.hypot(out.width, out.height) / 2 * e, s = 1.08 - 0.08 * e;
+  o.save(); o.beginPath(); o.arc(out.width / 2, out.height / 2, r, 0, Math.PI * 2); o.clip(); o.translate(out.width / 2, out.height / 2); o.scale(s, s); o.drawImage(A, -out.width / 2, -out.height / 2); o.restore(); }
+// one frame of the whole video at time tt (s)
+function _wvFrame(out, A, B, tt) {
+  const o = out.getContext('2d'), beat = (tt % WV_BEAT) / WV_BEAT, pulse = 1 + 0.008 * Math.pow(1 - beat, 3);
+  let src;
+  if (tt < WV_INTRO) { _wvScene(A, 'intro', tt); src = A; }
+  else if (tt >= WV_INTRO + WRAP_SLIDES.length * WV_SLIDE) { const lt = tt - WV_INTRO - WRAP_SLIDES.length * WV_SLIDE; _wvScene(A, 'outro', lt); src = A;
+    if (lt < WV_TR) { _wrapDraw(B, WRAP_SLIDES.length - 1, 1); o.setTransform(1, 0, 0, 1, 0, 0); o.drawImage(B, 0, 0); _wvWipe(o, out, A, lt); return; } }
+  else {
+    const i = Math.floor((tt - WV_INTRO) / WV_SLIDE), lt = tt - WV_INTRO - i * WV_SLIDE;
+    _wrapDraw(A, i, Math.min(1, Math.max(0, (lt - 0.15) / 1.3)));
+    if (lt < WV_TR) {   // circle wipe in from the centre over the card before (or the intro)
+      if (i) _wrapDraw(B, i - 1, 1); else _wvScene(B, 'intro', WV_INTRO);
+      o.setTransform(1, 0, 0, 1, 0, 0); o.drawImage(B, 0, 0); _wvWipe(o, out, A, lt);
+      return;
+    }
+    src = A;
+  }
+  o.setTransform(1, 0, 0, 1, 0, 0); o.save(); o.translate(out.width / 2, out.height / 2); o.scale(pulse, pulse); o.drawImage(src, -out.width / 2, -out.height / 2); o.restore();
+}
+// the soundtrack: Am–F–C–G at 120 bpm, kick/clap/hats, saw bass, pad, arp
+function _wvMusic(ac, dest, t0, dur) {
+  const master = ac.createGain(), comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(dest); comp.connect(ac.destination);
+  master.gain.setValueAtTime(0.0001, t0); master.gain.exponentialRampToValueAtTime(0.8, t0 + 1); master.gain.setValueAtTime(0.8, t0 + dur - 1.5); master.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  const noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const env = (g, t, a, peak, d) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
+  const kick = t => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); env(g, t, 0.003, 0.9, 0.32); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.4); };
+  const nz = (t, type, f, peak, d) => { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; fl.type = type; fl.frequency.value = f; env(g, t, 0.002, peak, d); s.connect(fl); fl.connect(g); g.connect(master); s.start(t); s.stop(t + d + 0.05); };
+  const tone = (t, f, type, peak, a, d, lp) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; env(g, t, a, peak, d);
+    if (lp) { const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = lp; o.connect(fl); fl.connect(g); } else o.connect(g); g.connect(master); o.start(t); o.stop(t + a + d + 0.05); };
+  const chords = [[220, 261.63, 329.63], [174.61, 220, 261.63], [261.63, 329.63, 392], [196, 246.94, 293.66]];   // Am F C G
+  const bars = Math.ceil(dur / (WV_BEAT * 4)), introBars = WV_INTRO / (WV_BEAT * 4);
+  for (let b = 0; b < bars; b++) { const tb = t0 + b * WV_BEAT * 4, ch = chords[b % 4], full = b >= introBars && tb < t0 + dur - WV_OUTRO + WV_BEAT * 4;
+    ch.forEach(f => tone(tb, f, 'triangle', 0.045, 0.6, WV_BEAT * 4 - 0.4));
+    if (b === introBars - 1) nz(tb, 'highpass', 1200, 0.12, WV_BEAT * 4);   // riser into the first card
+    for (let q = 0; q < 8; q++) { const t = tb + q * WV_BEAT / 2;
+      if (full || b >= 1) nz(t + WV_BEAT / 2 * (q % 2 ? 0 : 0.5), 'highpass', 7500, 0.09, 0.05);
+      if (full) tone(t, ch[0] / 2, 'sawtooth', 0.16, 0.005, WV_BEAT / 2 - 0.05, 700);
+      if (full && b % 2) tone(t, ch[(q % 3)] * 2, 'square', 0.025, 0.005, 0.18, 2400);
+      if (q % 2 === 0 && (full || b === introBars - 1 && q >= 4)) kick(t);
+      if (full && (q === 2 || q === 6)) nz(t, 'bandpass', 1800, 0.35, 0.16); } }
+}
+async function wrapVideo() {
+  const btn = document.getElementById('wrapVideo'), link = document.getElementById('wrapVLink');
+  if (_wv) { _wv.stop(); return; }
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { btn.textContent = 'Video needs Chrome, Edge or Safari 14.5+'; return; }
+  await _wrapFonts();
+  _wrap.playing = false; clearTimeout(_wrap.timer); cancelAnimationFrame(_wrap.anim);
+  const out = document.getElementById('wrapCanvas'), A = document.createElement('canvas'), B = document.createElement('canvas');
+  _wrapDims(); out.width = 1080; out.height = Math.round(_H * (_wrap.format === 'square' ? 1080 / 1920 : 1));
+  const ac = new (window.AudioContext || window.webkitAudioContext)(), dest = ac.createMediaStreamDestination();
+  const stream = new MediaStream([...out.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 }), chunks = [];
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const total = _wvTotal(), bars = document.getElementById('wrapBars'); let raf = 0, cancelled = false;
+  _wv = { stop: () => { cancelled = true; if (rec.state !== 'inactive') rec.stop(); } };
+  rec.onstop = () => { cancelAnimationFrame(raf); ac.close(); _wv = null; btn.textContent = '▶ Make video with music';
+    if (cancelled || !chunks.length) { wrapGo(_wrap.i, true); return; }
+    const ext = /mp4/.test(rec.mimeType || mime) ? 'mp4' : 'webm', blob = new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] });
+    if (link.href) URL.revokeObjectURL(link.href);
+    link.href = URL.createObjectURL(blob); link.download = `ascent-${_wrap.data.year}-in-sport${_wrap.format === 'square' ? '-square' : ''}.${ext}`;
+    link.textContent = '⬇ Download video (' + ext.toUpperCase() + ', ' + (blob.size / 1048576).toFixed(1) + ' MB)'; link.style.display = ''; link.click();
+    wrapGo(_wrap.i, true); };
+  link.style.display = 'none';
+  await ac.resume(); const t0 = ac.currentTime + 0.15; _wvMusic(ac, dest, t0, total);
+  _wvFrame(out, A, B, 0); rec.start(500);
+  const tick = () => { const tt = ac.currentTime - t0;
+    if (tt >= total) { _wvFrame(out, A, B, total - 0.01); setTimeout(() => rec.state !== 'inactive' && rec.stop(), 250); return; }
+    _wvFrame(out, A, B, Math.max(0, tt)); btn.textContent = '■ Recording ' + Math.floor(Math.max(0, tt)) + ' / ' + Math.round(total) + ' s · tap to stop';
+    const i = Math.floor((tt - WV_INTRO) / WV_SLIDE); if (bars) bars.innerHTML = WRAP_SLIDES.map((_, k) => `<span><i style="width:${k < i ? 100 : k === i ? Math.min(100, (tt - WV_INTRO - i * WV_SLIDE) / WV_SLIDE * 100) : 0}%"></i></span>`).join('');
+    raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick);
 }
