@@ -411,11 +411,11 @@ function drawLayout(canvas, act, selected, sc, layout) {
   // down so its top margin P lands on SAFE_T (9.6%), with H shortened by the
   // same amount so its bottom margin still ends at ~96%; fills that start at
   // the top edge are stretched back up over the strip the move uncovers.
-  const GRID = ['gauge', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'];
+  const GRID = ['gauge', 'chrono', 'record', 'pixel', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb', 'zones', 'tank', 'power', 'climb', 'nightrun', 'splits'];
   const DY = layout === 'custom' || GRID.includes(layout) ? 0 : SAFE_T - P;
   // Hide Top: a chart template keeps only its bottom part (chart, stats, foot)
   // and leaves the rest of the card to the photo
-  const TOP_CUT = hideTop && GRID.includes(layout) ? (layout === 'gauge' ? Math.round(H * 0.5) : CH_T - Math.round(70 * S)) : 0;   // the dial reaches higher
+  const TOP_CUT = hideTop && GRID.includes(layout) ? Math.round(H * ({ gauge: 0.5, chrono: 0.47, record: 0.55, pixel: 0.56 }[layout] || 0)) || CH_T - Math.round(70 * S) : 0;   // taller graphics reach higher
   if (TOP_CUT) { if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
     ctx.save(); ctx.beginPath(); ctx.rect(0, TOP_CUT, W, H - TOP_CUT); ctx.clip(); }
   if (DY) { ctx.save(); ctx.translate(0, DY); H -= DY;
@@ -2841,13 +2841,12 @@ function drawLayout(canvas, act, selected, sc, layout) {
        stats are listed below. */
     case 'chrono': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const mt = Math.round(act.moving_time || 0), hh = Math.floor(mt / 3600), mm = (mt % 3600) / 60, ss = mt % 60;
-      const rest = selected.filter(s => s.key !== 'moving_time').slice(0, H < 1400 ? 2 : 4);
-      const rowH = Math.round(84 * S), listTop = H - P - rest.length * rowH;
-      const readH = Math.round(150 * S);
-      const R = Math.max(Math.round(40 * S), Math.min((W - P * 2) / 2 * 0.86, (listTop - y - readH - Math.round(110 * S)) / 2.2));
-      const cx = W / 2, cy = y + Math.round(40 * S) + R * 1.2;
+      const rest = selected.filter(s => s.key !== 'moving_time').slice(0, 3);
+      // a compact watch anchored to the bottom: readout just above the stats row
+      const R = Math.round(220 * S), ry = ST_Y - Math.round(214 * S);
+      const cx = W / 2, cy = ry - Math.round(60 * S) - R * 1.08;
       const face = '#f1eee6', inkC = '#1b1a18', hand = isPale(sc.accent) ? '#c2410c' : sc.accent;
       // crown and case
       ctx.fillStyle = '#3a3a3d'; ctx.fillRect(cx - R * 0.09, cy - R * 1.2, R * 0.18, R * 0.16); ctx.beginPath(); ctx.roundRect(cx - R * 0.16, cy - R * 1.28, R * 0.32, R * 0.1, R * 0.03); ctx.fill();
@@ -2871,14 +2870,10 @@ function drawLayout(canvas, act, selected, sc, layout) {
       ctx.beginPath(); ctx.moveTo(cx - Math.cos(a) * R * 0.18, cy - Math.sin(a) * R * 0.18); ctx.lineTo(cx + Math.cos(a) * R * 0.9, cy + Math.sin(a) * R * 0.9); ctx.stroke(); ctx.lineCap = 'butt';
       ctx.fillStyle = hand; ctx.beginPath(); ctx.arc(cx, cy, R * 0.05, 0, Math.PI * 2); ctx.fill();
       // the readout
-      const ry = cy + R * 1.08 + Math.round(60 * S);
       ctx.fillStyle = sc.accent; ctx.font = F(22, 700); ctx.letterSpacing = '0.12em'; ctx.textAlign = 'center'; ctx.fillText('MOVING TIME', cx, ry); ctx.letterSpacing = '0px';
       const rd = `${hh}:${String(Math.floor(mm)).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
-      ctx.fillStyle = sc.text; ctx.font = `800 ${Math.round(86 * S)}px "SF Mono",Menlo,Consolas,monospace`; ctx.fillText(rd, cx, ry + Math.round(94 * S));
-      rest.forEach((s, i) => { const { num, unit } = statVal(s, act), yy = listTop + i * rowH;
-        ctx.fillStyle = withAlpha(sc.muted, 0x55); ctx.fillRect(P, yy, W - P * 2, Math.max(1, Math.round(2 * S)));
-        ctx.fillStyle = sc.muted; ctx.font = F(22, 600); ctx.textAlign = 'left'; ctx.fillText(s.label, P, yy + rowH * 0.62);
-        ctx.fillStyle = sc.text; ctx.font = F(40, 800); ctx.textAlign = 'right'; ctx.fillText(num + (unit ? ' ' + unit : ''), W - P, yy + rowH * 0.66); });
+      ctx.fillStyle = sc.text; ctx.font = `800 ${Math.round(72 * S)}px "SF Mono",Menlo,Consolas,monospace`; ctx.fillText(rd, cx, ry + Math.round(94 * S));
+      rewindStats(ST_Y, rest);
       ctx.textAlign = 'left';
       break;
     }
@@ -3067,14 +3062,14 @@ function drawLayout(canvas, act, selected, sc, layout) {
     case 'pixel': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
       const mono = (wt, px) => `${wt} ${Math.max(1, Math.round(px))}px "SF Mono",Menlo,Consolas,"Courier New",monospace`;
-      let y = P;
+      let y = SAFE_T;
       if (!hideLogo) { ctx.fillStyle = sc.accent; ctx.font = mono(800, 22 * S); ctx.letterSpacing = '0.2em'; ctx.textAlign = 'left'; ctx.fillText('ASCENT', P, y + Math.round(22 * S)); ctx.letterSpacing = '0px'; y += Math.round(60 * S); }
       if (!hideTitle) { const nm = (act.name || 'Activity').toUpperCase(); let f = Math.round(54 * S); ctx.font = mono(800, f); while (f > 6 && ctx.measureText(nm).width > W - P * 2) { f--; ctx.font = mono(800, f); }
         ctx.fillStyle = sc.text; ctx.fillText(nm, P, y + f); y += f + Math.round(16 * S); }
       if (!hideDate) { ctx.fillStyle = sc.muted; ctx.font = mono(600, 22 * S); ctx.fillText(((act.start_date ? fmtDt(act.start_date) : '') + ' · ' + (act.type || '')).toUpperCase(), P, y + Math.round(24 * S)); y += Math.round(44 * S); }
-      const items = selected.slice(0, H < 1400 ? 4 : 6), rowH = Math.round(66 * S), listTop = H - P - items.length * rowH;
+      const items = selected.slice(0, 4), rowH = Math.round(60 * S), listTop = Math.round(H * 0.95) - items.length * rowH;   // compact grid + list at the bottom
       if (polyline && polyline.length > 1 && !hideRoute) {
-        const top = y + Math.round(40 * S), areaH = listTop - top - Math.round(40 * S), areaW = W - P * 2;
+        const areaH = Math.round(420 * S), top = Math.max(y + Math.round(40 * S), listTop - Math.round(40 * S) - areaH), areaW = W - P * 2;
         const N = 30, cell = areaW / N, rows = Math.max(4, Math.floor(areaH / cell));
         const lat0 = polyline.reduce((a, p) => a + p[0], 0) / polyline.length, k = Math.cos(lat0 * Math.PI / 180);
         const xs = polyline.map(p => p[1] * k), ys = polyline.map(p => -p[0]);
@@ -3169,10 +3164,11 @@ function drawLayout(canvas, act, selected, sc, layout) {
        stats are the track list, A side then B side. */
     case 'record': {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
-      let y = headBlock(P, sc.text, sc.muted, true);
-      const items = selected.slice(0, H < 1400 ? 4 : 6), rowH = Math.round(H < 1400 ? 58 : 66) * S, listTop = H - P - items.length * rowH;
-      const R = Math.max(Math.round(40 * S), Math.min((W - P * 2) / 2, (listTop - y - Math.round(100 * S)) / 2));
-      const cx = W / 2, cy = y + Math.round(40 * S) + R, lab = isPale(sc.accent) ? '#c2410c' : sc.accent;
+      let y = headBlock(SAFE_T, sc.text, sc.muted, true);
+      // a compact single anchored to the bottom, the track list under it
+      const items = selected.slice(0, 4), rowH = Math.round(58 * S), listTop = Math.round(H * 0.95) - items.length * rowH;
+      const R = Math.round(220 * S);
+      const cx = W / 2, cy = listTop - Math.round(50 * S) - R, lab = isPale(sc.accent) ? '#c2410c' : sc.accent;
       ctx.fillStyle = '#0b0b0c'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
       for (let r = R * 0.97; r > R * 0.36; r -= Math.max(1, R * 0.012)) { ctx.strokeStyle = `rgba(255,255,255,${0.025 + ((r * 7) % 3) * 0.012})`; ctx.lineWidth = Math.max(0.5, R * 0.003); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
       if (typeof ctx.createConicGradient === 'function') { const cg = ctx.createConicGradient(-Math.PI / 4, cx, cy);
