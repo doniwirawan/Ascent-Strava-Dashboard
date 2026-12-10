@@ -1,15 +1,14 @@
 function drawLayout(canvas, act, selected, sc, layout) {
   const ctx = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
+  const W = canvas.width; let H = canvas.height;   // H is shortened below for the shifted templates
   ctx.clearRect(0, 0, W, H);
   ctx.letterSpacing = '0px';
   const S = W / 1080; // scale factor — works for both 1080px canvas and 216px thumbnails
-  let P = Math.round(88 * S);   // the chart templates below narrow it to RT_P
-  // chart templates (Peaks, Spread, Efforts, Best Effort, Top Climb) follow
-  // RestOrTrain's story overlay, measured as fractions of the 9:16 frame:
+  let P = Math.round(W * 0.065);
+  // every template follows RestOrTrain's story overlay, measured as fractions of the 9:16 frame:
   // 6.5% side margin, header from 9.6%, chart 73.6–83.7%, stats row value
   // baseline 90.7%, foot line 95.6%; the middle is left open for a photo
-  const RT_P = Math.round(W * 0.065), SAFE_T = Math.round(H * 0.096), CH_T = Math.round(H * 0.736), CH_B = Math.round(H * 0.837), ST_Y = Math.round(H * 0.907), FT_Y = Math.round(H * 0.956);
+  const SAFE_T = Math.round(H * 0.096), CH_T = Math.round(H * 0.736), CH_B = Math.round(H * 0.837), ST_Y = Math.round(H * 0.907), FT_Y = Math.round(H * 0.956);
   const _enc = (act.map && act.map.summary_polyline) || (act.virtual_map && act.virtual_map.summary_polyline);   // Zwift / MyWhoosh: the game route's shape
   const polyline = _enc ? decodePolyline(_enc) : null;
   const skipBg = !!(storyBgImage && canvas.id === 'storyCanvas');
@@ -406,6 +405,16 @@ function drawLayout(canvas, act, selected, sc, layout) {
       ctx.restore();
     }
   }
+
+  // The chart templates (and Custom, which is dragged by hand) are laid out on
+  // the grid above directly. Every other template is drawn as before but moved
+  // down so its top margin P lands on SAFE_T (9.6%), with H shortened by the
+  // same amount so its bottom margin still ends at ~96%; fills that start at
+  // the top edge are stretched back up over the strip the move uncovers.
+  const DY = ['custom', 'peaks', 'spread', 'efforts', 'besteffort', 'topclimb'].includes(layout) ? 0 : SAFE_T - P;
+  if (DY) { ctx.save(); ctx.translate(0, DY); H -= DY;
+    const fill = CanvasRenderingContext2D.prototype.fillRect;
+    ctx.fillRect = function (x, y, w, h) { if (y <= 0 && y + h > 0) { h += y + DY; y = -DY; } return fill.call(this, x, y, w, h); }; }
 
   switch (layout) {
 
@@ -864,7 +873,8 @@ function drawLayout(canvas, act, selected, sc, layout) {
     /* 10. SPORT — diagonal accent, right stats list */
     case 'sport': {
       if (sc.card !== 'transparent') { ctx.fillStyle = sc.card; ctx.fillRect(0, 0, W, H); }
-      ctx.save(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W * 0.55, 0); ctx.lineTo(W * 0.38, H); ctx.lineTo(0, H); ctx.closePath();
+      ctx.save(); ctx.beginPath(); ctx.moveTo(0, -DY); ctx.lineTo(W * 0.55, -DY); ctx.lineTo(W * 0.38, H);   // -DY: from the canvas's top edge
+      ctx.lineTo(0, H); ctx.closePath();
       ctx.globalAlpha = 0.72; ctx.fillStyle = sc.accent; ctx.fill(); ctx.globalAlpha = 1; ctx.restore();
       ctx.save(); ctx.translate(W * 0.18, H / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.font = `900 ${Math.round(115 * S)}px -apple-system,sans-serif`; ctx.textAlign = 'center'; ctx.letterSpacing = '-2px';
@@ -2067,7 +2077,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
       const lw = Math.max(1, Math.round(3 * S));
       const MONO = sz => `600 ${Math.round(sz * S)}px ui-monospace,Menlo,Consolas,monospace`;
 
-      swChecker(ctx, 0, Math.round(28 * S), W, Math.round(40 * S), ink);
+      swChecker(ctx, 0, Math.round(28 * S) - DY, W, Math.round(40 * S), ink);   // stays on the canvas's top edge
       swChecker(ctx, 0, H - Math.round(68 * S), W, Math.round(40 * S), ink);
 
       // header row: globe · boxed wordmark · crosshair
@@ -3150,7 +3160,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
     /* PEAKS: the ride's best average power from 5 s up to 60 min, drawn as
        a power-duration curve on a log time axis with each point labelled. */
     case 'peaks': {
-      P = RT_P;
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
       let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const w = currentStreams && currentStreams.watts && currentStreams.watts.data, tm = currentStreams && currentStreams.time && currentStreams.time.data;
@@ -3432,7 +3441,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
     /* SPREAD: how the ride's power was distributed, seconds in each 20 W
        band coloured by training zone, coasting reported separately. */
     case 'spread': {
-      P = RT_P;
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
       let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const pp = typeof ridePower === 'function' ? ridePower(act) : null, secs = powerSecs();
@@ -3468,7 +3476,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
        at least 30 s), placed on a timeline of the ride and listed with
        duration, average power and % of FTP. */
     case 'efforts': {
-      P = RT_P;
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
       let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const pp = typeof ridePower === 'function' ? ridePower(act) : null, secs = powerSecs();
@@ -3522,7 +3529,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
     /* BEST EFFORT (Rewind style): the ride's best hour, 20, 10, 5 or 1 min,
        whichever is the longest the ride holds, lifted out of its power trace. */
     case 'besteffort': {
-      P = RT_P;
       const secs = powerSecs(), n = secs ? secs.length : 0;
       const k = [3600, 1200, 600, 300, 60].find(w => n >= w * 1.1);
       if (!k) { const f = rewindFrame('Best effort', [['No power', sc.text]], ''); noPower(f.y, CH_B, !act.device_watts ? 'No power-meter data on this activity' : n ? 'Ride too short for a best effort' : 'Loading power…'); ctx.textAlign = 'left'; break; }
@@ -3547,7 +3553,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
        the largest climb from a low point to a later high point, lifted out of
        the elevation profile with its time and power. */
     case 'topclimb': {
-      P = RT_P;
       const alt = currentStreams && currentStreams.altitude && currentStreams.altitude.data;
       const dst = currentStreams && currentStreams.distance && currentStreams.distance.data;
       const tm = currentStreams && currentStreams.time && currentStreams.time.data;
@@ -3579,4 +3584,5 @@ function drawLayout(canvas, act, selected, sc, layout) {
       break;
     }
   }
+  if (DY) { delete ctx.fillRect; ctx.restore(); }
 }
