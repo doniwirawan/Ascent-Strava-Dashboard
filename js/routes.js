@@ -24,7 +24,7 @@ function openRouteModal() {
   if (!m) return;
   rbBuildStartOptions();
   rbRestorePrefs();
-  _rbSetVal('rb-start', RB_HOME); // always start & finish at Home (never a stale GPS pick)
+  _rbSetVal('rb-start', rbHome()); // always start & finish at Home (never a stale GPS pick)
   // Save selections whenever they change (reassign, never stack listeners).
   ['rb-dist', 'rb-sport', 'rb-start', 'rb-elev', 'rb-tol'].forEach(id => {
     const el = document.getElementById(id); if (el) el.onchange = rbSavePrefs;
@@ -40,7 +40,7 @@ function openRouteModal() {
 function rbInitMap() {
   const el = document.getElementById('rb-map');
   if (!el || !window.L) return;
-  const [hlat, hlng] = RB_HOME.split(',').map(Number);
+  const [hlat, hlng] = rbHome().split(',').map(Number);
   if (!_rbMap) {
     _rbMap = L.map(el, { zoomControl: true, scrollWheelZoom: true, attributionControl: false }).setView([hlat, hlng], 13);
     addBasemap(_rbMap,{switcher:true});
@@ -55,8 +55,24 @@ function closeRouteModal() {
   try { localStorage.setItem('route_modal_open', '0'); } catch {}
 }
 
-/* Default start/end (Bali home) — appears first and is selected by default. */
-const RB_HOME = '-8.4,115.2';
+/* Default start/end: the rider's most common start point, worked out here in the
+   browser from their own activities. Never hardcode it: this file is public. */
+const RB_FALLBACK = '-8.4,115.2';   // middle of Bali, until there are activities
+let _rbHome = null;
+function rbHome() {
+  if (_rbHome) return _rbHome;
+  const groups = {};
+  for (const a of (typeof acts !== 'undefined' && acts ? acts : [])) {
+    const ll = a.start_latlng;
+    if (!ll || ll.length !== 2) continue;
+    const key = ll[0].toFixed(2) + ',' + ll[1].toFixed(2);
+    (groups[key] = groups[key] || []).push(ll);
+  }
+  const top = Object.values(groups).sort((x, y) => y.length - x.length)[0];
+  if (!top) return RB_FALLBACK;
+  const mid = i => top.map(p => p[i]).sort((x, y) => x - y)[Math.floor(top.length / 2)];
+  return (_rbHome = mid(0).toFixed(6) + ',' + mid(1).toFixed(6));
+}
 /* Sport labels + the short word used in auto-generated names. */
 const RB_SPORTS = { road: 'Road ride', gravel: 'Gravel ride', ride: 'Ride', run: 'Run' };
 const RB_SPORT_WORD = { road: 'road', gravel: 'gravel', ride: 'ride', run: 'run' };
@@ -148,7 +164,7 @@ function rbGeoRing(hlat, hlng, r, n, rot) {
 function rbBuildStartOptions() {
   const sel = document.getElementById('rb-start');
   if (!sel || sel.dataset.built) return;
-  let html = '<option value="' + RB_HOME + '">🏠 Home (start &amp; finish)</option>'
+  let html = '<option value="' + rbHome() + '">🏠 Home (start &amp; finish)</option>'
            + '<option value="geo">📍 My current location (GPS)</option>';
   const seen = new Set();
   for (const a of (typeof acts !== 'undefined' ? acts : [])) {
@@ -162,7 +178,7 @@ function rbBuildStartOptions() {
     if (seen.size >= 15) break;
   }
   sel.innerHTML = html;
-  sel.dataset.built = '1';
+  if (_rbHome) sel.dataset.built = '1';   // no activities yet: build again next time
 }
 
 /* ── Remember last-used inputs ── */
