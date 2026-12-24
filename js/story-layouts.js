@@ -85,6 +85,28 @@ function drawLayout(canvas, act, selected, sc, layout) {
   // the selected ride's power, one value per second (smart recording holds each sample), or null
   const powerSecs = () => { const w = currentStreams && currentStreams.watts && currentStreams.watts.data;
     if (!w || w.length < 10 || typeof pcSeconds !== 'function') return null; return pcSeconds(w, currentStreams.time && currentStreams.time.data); };
+  // ticked Intervals / Surges the ride really has, for the power charts
+  const reps = [['intervals', 'Intervals', sc.accent], ['surges', 'Surges', sc.text]]
+    .filter(([k]) => checkedStats.has(k) && (_repsFor(act) || {})[k])
+    .map(([k, label, col]) => ({ k, label, col, txt: _fmtReps(act, k), list: _repsFor(act)[k].list }));
+  // shade each of those efforts on a chart between top and bot (xOf maps ride
+  // seconds to x) and write "Intervals 200W × 3" on baseline ly
+  const marked = new Set();
+  const markReps = (xOf, top, bot, ly, right) => { if (!reps.length) return;
+    reps.forEach(r => { marked.add(r.k); r.list.forEach(b => { const x = xOf(b.at), w = Math.max(Math.round(4 * S), xOf(b.at + b.s) - x);
+      ctx.fillStyle = withAlpha(r.col, 0x38); ctx.fillRect(x, top, w, bot - top);
+      ctx.fillStyle = r.col; ctx.fillRect(x, bot, w, Math.max(1, Math.round(6 * S))); }); });
+    const parts = reps.flatMap((r, i) => [[(i ? '     ' : '') + r.label + '  ', F(20, 600), sc.muted], [r.txt, F(30, 800), r.col]]);
+    const tw = parts.reduce((a, [t, f]) => { ctx.font = f; return a + ctx.measureText(t).width; }, 0);
+    let x = right ? W - P - tw : P; ctx.textAlign = 'left';
+    parts.forEach(([t, f, c]) => { ctx.font = f; ctx.fillStyle = c; ctx.fillText(t, x, ly); x += ctx.measureText(t).width; }); };
+  // the ticked stats that aren't already written on the chart
+  const unmarked = () => selected.filter(s => !marked.has(s.key));
+  // power charts with no time axis show three stats at most: keep places for the efforts
+  if (reps.length && ['zones', 'peaks', 'spread', 'gauge'].includes(layout)) {
+    const own = STAT_DEFS.filter(s => reps.some(r => r.k === s.key));
+    selected = [...selected.filter(s => !own.includes(s)).slice(0, 3 - own.length), ...own];
+  }
   // power templates without power: the route and a note between y0 and y1
   const noPower = (y0, y1, note) => { if (polyline && polyline.length > 1 && !hideRoute && y1 - y0 > 220 * S) drawRoute(ctx, polyline, P, y0 + Math.round(40 * S), W - P * 2, y1 - y0 - Math.round(140 * S), sc.accent, Math.round(6 * S));
     ctx.fillStyle = sc.muted; ctx.font = F(22, 600); ctx.textAlign = 'center'; ctx.fillText(note, W / 2, y1 - Math.round(50 * S)); };
@@ -2403,7 +2425,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
         ctx.fillStyle = sc.text; ctx.letterSpacing = '-0.04em'; ctx.fillText(num, P - Math.round(6 * S), ty + hs * 0.95); ctx.letterSpacing = '0';
         if (unit) { const nw = ctx.measureText(num).width; ctx.fillStyle = sc.muted; ctx.font = F(48, 600); ctx.fillText(unit, P + nw + Math.round(10 * S), ty + hs * 0.95); }
         ty += hs + Math.round(30 * S); }
-      const rest = selected.filter(s => s !== heroS).slice(0, 3);
       const cTop = Math.max(ty + Math.round(60 * S), CH_T), cBot = CH_B;
       const cH = cBot - cTop, cX = P, cW = W - P * 2;
       if (pw && pw.length > 10 && !hideRoute) {
@@ -2418,6 +2439,8 @@ function drawLayout(canvas, act, selected, sc, layout) {
         let mi = 0; bars.forEach((v, i) => { if (v > bars[mi]) mi = i; });
         const mx = cX + (mi + 0.5) * bw; ctx.fillStyle = sc.text; ctx.font = F(22, 700); ctx.textAlign = mx > W * 0.7 ? 'right' : 'left';
         ctx.fillText('PEAK 30 s ' + Math.round(Math.max(...pw)) + ' W', mx + (mx > W * 0.7 ? -1 : 1) * Math.round(10 * S), cBot - cH * 0.92 - Math.round(14 * S));
+        const pt = currentStreams.time && currentStreams.time.data;   // the bars run by sample, not by second
+        markReps(s => { let i = pt ? pt.findIndex(t => t >= s) : s; if (i < 0) i = pw.length; return cX + Math.min(1, i / pw.length) * cW; }, cTop, cBot, cTop - Math.round(36 * S));
         // time in each zone, as one stacked bar
         if (ftpV) { const t = POWER_ZONES.map(() => 0); pw.forEach(v => { if (v > 0) t[zoneOf(v)]++; }); const tot = t.reduce((a, b) => a + b, 0) || 1;
           const zy = cBot + Math.round(12 * S), zh = Math.round(10 * S); let zx = cX;
@@ -2428,7 +2451,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
         drawRoute(ctx, polyline, cX, cTop, cW, cH, sc.accent, Math.round(6 * S));
         ctx.fillStyle = sc.muted; ctx.font = F(18, 600); ctx.textAlign = 'center'; ctx.fillText(act.device_watts ? 'Loading power…' : 'No power-meter data on this activity', W / 2, cBot + Math.round(40 * S));
       }
-      rewindStats(ST_Y, rest);
+      rewindStats(ST_Y, unmarked().filter(s => s !== heroS));
       if (!hideLogo) { ctx.textAlign = 'right'; ctx.fillStyle = sc.muted; ctx.font = `800 ${Math.round(22 * S)}px -apple-system,sans-serif`; ctx.letterSpacing = '0.14em'; ctx.fillText('ASCENT', W - P, SAFE_T + Math.round(22 * S)); ctx.letterSpacing = '0'; }
       break;
     }
@@ -3224,7 +3247,6 @@ function drawLayout(canvas, act, selected, sc, layout) {
       if (!skipBg && !isTransp) { ctx.fillStyle = baseBg; ctx.fillRect(0, 0, W, H); }
       let y = headBlock(SAFE_T, sc.text, sc.muted, true);
       const model = typeof pwCpModel === 'function' ? pwCpModel() : null, secs = powerSecs();
-      const rest = selected.slice(0, 3);
       if (model && secs && typeof spWPrimeBal === 'function') {
         const bal = spWPrimeBal(Array.from(secs), model.cp, model.wp);
         let lo = 0; for (let i = 1; i < bal.length; i++) if (bal[i] < bal[lo]) lo = i;
@@ -3249,13 +3271,14 @@ function drawLayout(canvas, act, selected, sc, layout) {
         const g = ctx.createLinearGradient(0, cTop, 0, cBot); g.addColorStop(0, withAlpha(sc.accent, 0x55)); g.addColorStop(1, withAlpha(sc.accent, 0x08));
         ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cX, yOf(vMin)); pts.forEach((v, i) => ctx.lineTo(xOf(i), yOf(v))); ctx.lineTo(cX + cW, yOf(vMin)); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = sc.accent; ctx.lineWidth = Math.max(1, Math.round(4 * S)); ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((v, i) => i ? ctx.lineTo(xOf(i), yOf(v)) : ctx.moveTo(xOf(i), yOf(v))); ctx.stroke();
+        markReps(s => cX + Math.min(1, s / bal.length) * cW, cTop, cBot, cTop - Math.round(36 * S));
         const lx = cX + lo / Math.max(1, bal.length - 1) * cW, lyy = yOf(minV);
         ctx.fillStyle = sc.text; ctx.beginPath(); ctx.arc(lx, lyy, Math.round(10 * S), 0, Math.PI * 2); ctx.fill();
         ctx.font = F(20, 700); ctx.textAlign = lx > W * 0.7 ? 'right' : lx < W * 0.3 ? 'left' : 'center'; ctx.fillText(clock(lo), lx, Math.min(lyy + Math.round(40 * S), cBot + Math.round(34 * S)));
         ctx.fillStyle = sc.muted; ctx.font = F(17, 600); ctx.textAlign = 'left'; ctx.fillText('0:00', cX, cBot + Math.round(34 * S)); ctx.textAlign = 'right'; ctx.fillText(clock(bal.length - 1), cX + cW, cBot + Math.round(34 * S));
         ctx.textAlign = 'left'; ctx.font = F(20, 500); ctx.fillText('CP ' + Math.round(model.cp) + ' W, W′ ' + (model.wp / 1000).toFixed(1) + ' kJ' + (model.fitted ? ' from your power curve' : ' (CP = FTP, W′ assumed)'), cX, noteY);
       } else noPower(y, CH_B, !act.device_watts ? 'No power-meter data on this activity' : !model ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
-      rewindStats(ST_Y, rest);
+      rewindStats(ST_Y, unmarked());
       ctx.textAlign = 'left';
       break;
     }
@@ -3328,6 +3351,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
         const cols = 240, per = n / cols; ctx.fillStyle = withAlpha(sc.muted, 0x33);
         for (let c = 0; c < cols; c++) { let s = 0, k = 0; for (let i = Math.floor(c * per); i < Math.floor((c + 1) * per); i++) { s += sm[i]; k++; } const v = k ? s / k : 0, h = Math.min(tH, v / pk * tH); ctx.fillRect(tX + c * tW / cols, tBot - h, tW / cols + 0.5, h); }
         const ty = tBot - thr / pk * tH; ctx.strokeStyle = sc.muted; ctx.lineWidth = Math.max(1, Math.round(2 * S)); ctx.setLineDash([Math.round(6 * S), Math.round(6 * S)]); ctx.beginPath(); ctx.moveTo(tX, ty); ctx.lineTo(tX + tW, ty); ctx.stroke(); ctx.setLineDash([]);
+        markReps(s => tX + s / n * tW, tTop, tBot, tTop - Math.round(36 * S));
         shown.forEach((e, i) => { const x0 = tX + e.s / n * tW, w = Math.max(Math.round(6 * S), e.d / n * tW), h = Math.min(tH, e.w / pk * tH);
           ctx.fillStyle = sc.accent; ctx.fillRect(x0, tBot - h, w, h);
           ctx.fillStyle = sc.text; ctx.font = F(18, 800); ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x0 + w / 2, tBot - h - Math.round(10 * S)); });
@@ -3343,7 +3367,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
           ctx.textAlign = 'right'; ctx.fillStyle = sc.text; ctx.font = F(30, 800); ctx.fillText(Math.round(e.w) + ' W', W - P - Math.round(130 * S), ry + rowH * 0.62);
           ctx.fillStyle = sc.muted; ctx.font = F(22, 600); ctx.fillText(Math.round(e.w / pp.ftp * 100) + '%', W - P, ry + rowH * 0.62); });
       } else noPower(y, CH_B, !act.device_watts ? 'No power-meter data on this activity' : !(pp && pp.ftp) ? 'Not enough power rides yet to estimate FTP' : 'Loading power…');
-      rewindStats(ST_Y);
+      rewindStats(ST_Y, unmarked());
       ctx.textAlign = 'left';
       break;
     }
@@ -3365,8 +3389,9 @@ function drawLayout(canvas, act, selected, sc, layout) {
       const cols = 240, per = n / cols, vals = [];
       for (let c = 0; c < cols; c++) { let s2 = 0, m = 0; for (let i = Math.floor(c * per); i < Math.floor((c + 1) * per); i++) { s2 += secs[i]; m++; } vals.push(m ? s2 / m : 0); }
       const bot = CH_B, top = Math.max(f.y + Math.round(100 * S), CH_T);
-      rewindStats(ST_Y);
       rewindArea(vals, Math.floor(bi / per), Math.ceil((bi + k) / per), P, top, W - P * 2, bot, 0, Math.max(...vals) * 1.05);
+      markReps(s => P + s / n * (W - P * 2), top, bot, top - Math.round(36 * S));
+      rewindStats(ST_Y, unmarked());
       ctx.textAlign = 'left';
       break;
     }
@@ -3598,15 +3623,20 @@ function drawLayout(canvas, act, selected, sc, layout) {
           if (fill) { const gr = ctx.createLinearGradient(0, rTop, 0, rBot); gr.addColorStop(0, withAlpha(g.col, fill)); gr.addColorStop(1, withAlpha(g.col, 0x06));
             ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(X(0), rBot); g.v.forEach((b, c) => ctx.lineTo(X(c), Y(b))); ctx.lineTo(X(cols - 1), rBot); ctx.closePath(); ctx.fill(); }
           if (lw) { ctx.strokeStyle = g.col; ctx.lineWidth = Math.max(1, lw * S); ctx.lineJoin = 'round'; ctx.beginPath(); g.v.forEach((b, c) => c ? ctx.lineTo(X(c), Y(b)) : ctx.moveTo(X(c), Y(b))); ctx.stroke(); } };
+        // ride seconds → x on whichever axis is picked
+        const xSec = s => { const i = tm ? tm.findIndex(t => t >= s) : -1; return P + (i < 0 ? 1 : Math.min(1, xs[i] / xEnd)) * (W - P * 2); };
+        const hasPower = series.some(g => g.k === 'watts');
         if (graphOpts.mode === 'combined') {
           ctx.strokeStyle = withAlpha(sc.muted, 0x30); ctx.lineWidth = 1; [0.25, 0.5, 0.75].forEach(f => { const yy = cTop + (cBot - cTop) * f; ctx.beginPath(); ctx.moveTo(P, yy); ctx.lineTo(W - P, yy); ctx.stroke(); });
           series.filter(g => g.k === 'altitude').forEach(g => draw(g, cTop, cBot, 0x55, 2.5));
           series.filter(g => g.k !== 'altitude').forEach(g => draw(g, cTop, cBot, 0, 3));
+          if (hasPower) markReps(xSec, cTop, cBot, cTop - Math.round(12 * S), true);
         } else {
           const n = series.length, gap = Math.round(18 * S), rh = (cBot - cTop - gap * (n - 1)) / n;
           series.forEach((g, i) => { const rTop = cTop + i * (rh + gap), rBot = rTop + rh;
             ctx.fillStyle = withAlpha(sc.muted, 0x40); ctx.fillRect(P, rBot, W - P * 2, Math.max(1, Math.round(S)));
             draw(g, rTop, rBot, 0x70, 3);
+            if (g.k === 'watts') markReps(xSec, rTop, rBot, rTop + Math.round(16 * S), true);
             ctx.fillStyle = g.col; ctx.font = F(17, 800); ctx.textAlign = 'left'; ctx.fillText(g.name.toUpperCase(), P, rTop + Math.round(16 * S)); });
         }
         // axis: five ticks of time or distance
@@ -3615,7 +3645,7 @@ function drawLayout(canvas, act, selected, sc, layout) {
           ctx.fillText(byDist ? fmtD(v) : clockT(Math.round(v)), P + (W - P * 2) * i / 4, cBot + Math.round(32 * S)); }
       } else { ctx.fillStyle = sc.muted; ctx.font = F(24, 600); ctx.textAlign = 'center';
         ctx.fillText(!graphOpts.on.length ? 'Tick a graph to show' : !currentStreams ? 'Loading streams…' : 'None of these were recorded', W / 2, (cTop + cBot) / 2); }
-      if (below === 'stats') rewindStats(ST_Y);
+      if (below === 'stats') rewindStats(ST_Y, unmarked());
       if (below === 'avg') legend(legTop, true);
       ctx.textAlign = 'left';
       break;

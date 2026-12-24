@@ -3,12 +3,15 @@
 // power-curve.js). Power-meter rides only; '–' until the stream has loaded.
 // Kept per stream because every template thumbnail asks for it on each redraw.
 const _repsMemo = new WeakMap();
-function _fmtReps(a, kind) {
+function _repsFor(a) {
   const p = ridePower(a), st = p && p.ftp && streamsCache[a.id], w = st && st.watts && st.watts.data;
-  if (!w || !w.length) return '–';
+  if (!w || !w.length) return null;
   let m = _repsMemo.get(st);
   if (!m || m.ftp !== p.ftp) { m = { ftp: p.ftp, r: pcRepeats(pcSeconds(w, st.time && st.time.data), p.ftp) }; _repsMemo.set(st, m); }
-  const r = m.r[kind];
+  return m.r;
+}
+function _fmtReps(a, kind) {
+  const all = _repsFor(a), r = all && all[kind];
   return r ? Math.round(r.w / 5) * 5 + 'W\u00a0×\u00a0' + r.n : '–';   // no-break spaces: statVal() would shrink the count as a unit
 }
 const STAT_DEFS = [

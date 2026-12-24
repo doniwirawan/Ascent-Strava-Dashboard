@@ -31,6 +31,7 @@ test('pcRepeats finds matching intervals and counts surges', () => {
   const a = g.pcRepeats([...rest, ...reps(3, 300, 200), ...reps(6, 20, 300)], 200);
   assert.equal(a.intervals.n, 3); near(a.intervals.w, 200, 5);
   assert.equal(a.surges.n, 6); near(a.surges.w, 300, 25);
+  near(a.intervals.list[0].at, 180, 10); near(a.intervals.list[1].at, 660, 10);   // where the charts shade them
 });
 
 test('pcRepeats: a steady ride, a lone effort or no FTP gives nothing', () => {

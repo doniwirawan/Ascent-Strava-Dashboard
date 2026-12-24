@@ -47,8 +47,8 @@ function pcBestWindow(watts, T, win) {
 }
 
 // Pure: stretches of per-second power whose centred `smooth`-second mean stays at
-// or above `floor`, joined across dips of up to `gap` seconds. → [{w, s}], w being
-// the unsmoothed average over the stretch and s its length in seconds.
+// or above `floor`, joined across dips of up to `gap` seconds. → [{w, s, at}], w being
+// the unsmoothed average over the stretch, s its length and at its start in seconds.
 function _pcBouts(secs, floor, smooth, gap) {
   const n = secs.length, sum = new Float64Array(n + 1), runs = [], h = Math.floor(smooth / 2);
   for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + secs[i];
@@ -58,16 +58,16 @@ function _pcBouts(secs, floor, smooth, gap) {
     const last = runs[runs.length - 1];
     if (last && i - last[1] <= gap) last[1] = i + 1; else runs.push([i, i + 1]);
   }
-  return runs.map(([a, b]) => ({ w: (sum[b] - sum[a]) / (b - a), s: b - a }));
+  return runs.map(([a, b]) => ({ w: (sum[b] - sum[a]) / (b - a), s: b - a, at: a }));
 }
 
-// Pure: repeated efforts in a ride, as { w: average watts, n: count } or null.
+// Pure: repeated efforts in a ride, as { w: average watts, n: count, list: bouts } or null.
 //   intervals: 90 s or longer at 90%+ of FTP, at least two alike in power (±8%)
 //              and length (within a third); the set with the most work time wins
 //   surges:    10 to 89 s at 120%+ of FTP
 function pcRepeats(secs, ftp) {
   if (!secs || !secs.length || !(ftp > 0)) return { intervals: null, surges: null };
-  const mean = l => ({ w: l.reduce((t, b) => t + b.w * b.s, 0) / l.reduce((t, b) => t + b.s, 0), n: l.length });
+  const mean = l => ({ w: l.reduce((t, b) => t + b.w * b.s, 0) / l.reduce((t, b) => t + b.s, 0), n: l.length, list: l });
   const work = l => l.reduce((t, b) => t + b.s, 0);
   const long = _pcBouts(secs, ftp * 0.9, 30, 10).filter(b => b.s >= 90);
   let best = null;
