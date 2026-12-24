@@ -26,6 +26,21 @@ const range = n => Array.from({ length: n }, (_, i) => i);
 
 /* ── power-curve.js ── */
 
+test('pcRepeats finds matching intervals and counts surges', () => {
+  const rest = fill(180, 100), reps = (n, s, w) => [].concat(...range(n).map(() => [...fill(s, w), ...rest]));
+  const a = g.pcRepeats([...rest, ...reps(3, 300, 200), ...reps(6, 20, 300)], 200);
+  assert.equal(a.intervals.n, 3); near(a.intervals.w, 200, 5);
+  assert.equal(a.surges.n, 6); near(a.surges.w, 300, 25);
+});
+
+test('pcRepeats: a steady ride, a lone effort or no FTP gives nothing', () => {
+  const none = { intervals: null, surges: null }, rest = fill(300, 100);
+  const run = (s, f) => ({ ...g.pcRepeats(s, f) });
+  assert.deepEqual(run(fill(3600, 130), 200), none);
+  assert.deepEqual(run([...rest, ...fill(600, 210), ...rest], 200), none);
+  assert.deepEqual(run(fill(600, 200), 0), none);
+});
+
 test('pcSeconds holds each smart-recorded sample until the next one', () => {
   const s = Array.from(g.pcSeconds([100, 200, 300], [0, 8, 16]));
   assert.equal(s.length, 17);

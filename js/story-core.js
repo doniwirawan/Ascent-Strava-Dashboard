@@ -1,4 +1,16 @@
 /* ── STORY CARD ── */
+// Repeated efforts as "200W × 3", from the ride's power stream (pcRepeats in
+// power-curve.js). Power-meter rides only; '–' until the stream has loaded.
+// Kept per stream because every template thumbnail asks for it on each redraw.
+const _repsMemo = new WeakMap();
+function _fmtReps(a, kind) {
+  const p = ridePower(a), st = p && p.ftp && streamsCache[a.id], w = st && st.watts && st.watts.data;
+  if (!w || !w.length) return '–';
+  let m = _repsMemo.get(st);
+  if (!m || m.ftp !== p.ftp) { m = { ftp: p.ftp, r: pcRepeats(pcSeconds(w, st.time && st.time.data), p.ftp) }; _repsMemo.set(st, m); }
+  const r = m.r[kind];
+  return r ? Math.round(r.w / 5) * 5 + 'W\u00a0×\u00a0' + r.n : '–';   // no-break spaces: statVal() would shrink the count as a unit
+}
 const STAT_DEFS = [
   { key: 'distance', label: 'Distance', fmt: a => fmtD(a.distance || 0), unit: '' },
   { key: 'moving_time', label: 'Moving Time', fmt: a => fmtT(a.moving_time || 0), unit: '' },
@@ -11,6 +23,8 @@ const STAT_DEFS = [
   { key: 'average_watts', label: 'Avg Power', fmt: a => a.average_watts ? Math.round(a.average_watts) + ' W' : '–', unit: '' },
   { key: 'norm_power', label: 'Norm Power', fmt: a => { const p = ridePower(a); return p && p.np ? Math.round(p.np) + ' W' : '–'; }, unit: '' },
   { key: 'max_watts', label: 'Max Power', fmt: a => { const p = ridePower(a); return p && p.max ? Math.round(p.max) + ' W' : '–'; }, unit: '' },
+  { key: 'intervals', label: 'Intervals', fmt: a => _fmtReps(a, 'intervals'), unit: '' },
+  { key: 'surges', label: 'Surges', fmt: a => _fmtReps(a, 'surges'), unit: '' },
   { key: 'w_per_kg', label: 'W/kg', fmt: a => { const p = ridePower(a); return p ? p.wkg.toFixed(2) + ' W/kg' : '–'; }, unit: '' },
   { key: 'intensity', label: 'Intensity (IF)', fmt: a => { const p = ridePower(a); return p && p.if ? p.if.toFixed(2) : '–'; }, unit: '' },
   { key: 'tss', label: 'TSS', fmt: a => { const p = ridePower(a); return p && p.tss ? Math.round(p.tss) : '–'; }, unit: '' },
@@ -94,7 +108,7 @@ const SCHEMES = {
 };
 
 /* ── icon ── */
-const STAT_ICONS = { distance: 'distance', moving_time: 'time', pace: 'speed', average_speed: 'speed', max_speed: 'speed', average_heartrate: 'hr', max_heartrate: 'hr', average_cadence: 'cadence', average_watts: 'power', total_elevation_gain: 'elev', kilojoules: 'power', calories: 'fire', suffer_score: 'hr', achievement_count: 'star' };
+const STAT_ICONS = { distance: 'distance', moving_time: 'time', pace: 'speed', average_speed: 'speed', max_speed: 'speed', average_heartrate: 'hr', max_heartrate: 'hr', average_cadence: 'cadence', average_watts: 'power', intervals: 'power', surges: 'power', total_elevation_gain: 'elev', kilojoules: 'power', calories: 'fire', suffer_score: 'hr', achievement_count: 'star' };
 
 /* ── get resolved scheme ── */
 function getScheme() {

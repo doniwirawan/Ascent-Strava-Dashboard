@@ -46,6 +46,39 @@ function pcBestWindow(watts, T, win) {
   return mx < 0 ? null : { w: mx, from, to };
 }
 
+// Pure: stretches of per-second power whose centred `smooth`-second mean stays at
+// or above `floor`, joined across dips of up to `gap` seconds. → [{w, s}], w being
+// the unsmoothed average over the stretch and s its length in seconds.
+function _pcBouts(secs, floor, smooth, gap) {
+  const n = secs.length, sum = new Float64Array(n + 1), runs = [], h = Math.floor(smooth / 2);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + secs[i];
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - h), b = Math.min(n, i + h + 1);
+    if ((sum[b] - sum[a]) / (b - a) < floor) continue;
+    const last = runs[runs.length - 1];
+    if (last && i - last[1] <= gap) last[1] = i + 1; else runs.push([i, i + 1]);
+  }
+  return runs.map(([a, b]) => ({ w: (sum[b] - sum[a]) / (b - a), s: b - a }));
+}
+
+// Pure: repeated efforts in a ride, as { w: average watts, n: count } or null.
+//   intervals: 90 s or longer at 90%+ of FTP, at least two alike in power (±8%)
+//              and length (within a third); the set with the most work time wins
+//   surges:    10 to 89 s at 120%+ of FTP
+function pcRepeats(secs, ftp) {
+  if (!secs || !secs.length || !(ftp > 0)) return { intervals: null, surges: null };
+  const mean = l => ({ w: l.reduce((t, b) => t + b.w * b.s, 0) / l.reduce((t, b) => t + b.s, 0), n: l.length });
+  const work = l => l.reduce((t, b) => t + b.s, 0);
+  const long = _pcBouts(secs, ftp * 0.9, 30, 10).filter(b => b.s >= 90);
+  let best = null;
+  for (const o of long) {
+    const set = long.filter(b => Math.abs(b.w / o.w - 1) <= 0.08 && Math.max(b.s / o.s, o.s / b.s) <= 4 / 3);
+    if (set.length > 1 && (!best || work(set) > work(best))) best = set;
+  }
+  const short = _pcBouts(secs, ftp * 1.2, 5, 3).filter(b => b.s >= 10 && b.s < 90);
+  return { intervals: best && mean(best), surges: short.length ? mean(short) : null };
+}
+
 // Pure: raw watts (+ optional time) stream → best avg power per window. No IO.
 function _pcBestFromStreams(watts, time) {
   if (!watts || !watts.length) return null;

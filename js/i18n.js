@@ -306,6 +306,7 @@ const APP_ID = {
   'Search by name, type or destination…': 'Cari nama, jenis, atau tujuan…',
   'Right-click (or long-press) anywhere on the map to open that spot in Google Maps or Street View.': 'Klik kanan (atau tekan lama) di mana saja pada peta untuk membuka titik itu di Google Maps atau Street View.',
   "Where each ride turned around, on Bali's regencies. Loops count where they stayed. Tap a regency to see its rides.": 'Titik balik tiap ride, per kabupaten di Bali. Ride keliling dihitung di tempatnya. Ketuk kabupaten untuk melihat ride-nya.',
+  'Intervals': 'Interval', 'Surges': 'Lonjakan',
   'Avg Power': 'Daya Rata-rata', 'Norm Power': 'Daya Normal', 'Max Power': 'Daya Maks',
   'Energy': 'Energi', 'Relative Effort': 'Upaya Relatif', 'Avg Temp': 'Suhu Rata-rata',
   'Comments': 'Komentar',
