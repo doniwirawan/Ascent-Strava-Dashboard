@@ -8,6 +8,8 @@
    Privacy, on by default: both ends of every route (500 m) and an off-centre
    circle round the most common start (home) are never drawn. Virtual rides
    count in the totals; their game-world tracks are not drawn.
+   Everything is editable before export: dates, colours, and each element's place
+   and size (drag it on the preview; _yr.pos holds the offsets per format).
    The command-line version is tools/year-video/. */
 
 const YR_THEMES = {
@@ -18,10 +20,13 @@ const YR_THEMES = {
 };
 const YR_FPS = 30, YR_END = 4, YR_FADE = 10;        // finale seconds, frames a finished route takes to fade
 const YR_ENDS_M = 500, YR_HOME_M = 800, YR_HOME_OFF = 250, YR_WIDE_M = 60000;
-let _yr = { year: null, sport: 'all', theme: 'paper', accent: null, format: 'story', area: 'main', secs: 30, music: true, hide: true };
+const YR_PARTS = [['date', 'Date'], ['map', 'Map'], ['num', 'Distance'], ['stats', 'Stats']];
+const YR_COLOURS = [['bg', 'Background'], ['hi', 'Line'], ['web', 'Past routes'], ['ink', 'Text']];
+let _yr = { from: null, to: null, sport: 'all', theme: 'paper', colours: {}, pos: { story: {}, square: {} }, format: 'story', area: 'main', secs: 30, music: true, hide: true };
 try { Object.assign(_yr, JSON.parse(localStorage.getItem('yr_prefs') || '{}')); } catch {}
 if (!YR_THEMES[_yr.theme]) _yr.theme = 'paper';
-let _yrRun = { r: null, f: 0, playing: true, raf: 0, last: 0, enc: false, cancel: false, url: null };
+if (_yr.accent) _yr.colours = { hi: _yr.accent }; delete _yr.accent;
+let _yrRun = { r: null, d: null, sel: null, f: 0, playing: true, raf: 0, last: 0, enc: false, cancel: false, url: null };
 
 /* ── geometry (metres on a local plane) ── */
 const _yrD = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -43,10 +48,10 @@ function yrHome(starts) {
   return best;
 }
 // the pieces of a route that may be shown
-function yrTrim(p, hole) {
+function yrTrim(p, holes = []) {
   const a = p[0], b = p[p.length - 1], segs = []; let cur = [];
   p.forEach(q => {
-    if (_yrD(q, a) > YR_ENDS_M && _yrD(q, b) > YR_ENDS_M && !(hole && _yrD(q, hole) <= YR_HOME_M)) cur.push(q);
+    if (_yrD(q, a) > YR_ENDS_M && _yrD(q, b) > YR_ENDS_M && !holes.some(h => _yrD(q, h) <= YR_HOME_M)) cur.push(q);
     else { if (cur.length > 1) segs.push(cur); cur = []; }
   });
   if (cur.length > 1) segs.push(cur);
@@ -77,18 +82,38 @@ function _yrOffset() {
   if (!Array.isArray(v) || v.length !== 2) { const t = Math.random() * 6.283; v = [Math.cos(t) * YR_HOME_OFF, Math.sin(t) * YR_HOME_OFF]; try { localStorage.setItem('yr_hole', JSON.stringify(v)); } catch {} }
   return v;
 }
+// Home over everything loaded, [lat, lng]: a short period (a trip, say) has its own
+// busiest start, and home still has to stay hidden.
+let _yrHomeC = { acts: null, n: 0, ll: null };
+function _yrHomeAll() {
+  if (_yrHomeC.acts === acts && _yrHomeC.n === acts.length) return _yrHomeC.ll;
+  const s = acts.map(a => _yrLine(a)).filter(Boolean).map(l => decodePolyline(l)[0]).filter(Boolean); let ll = null;
+  if (s.length) { const k = Math.cos(s[0][0] * Math.PI / 180), h = yrHome(s.map(p => [p[1] * 111320 * k, p[0] * 111320])); ll = [h[1] / 111320, h[0] / 111320 / k]; }
+  _yrHomeC = { acts, n: acts.length, ll }; return ll;
+}
+const _yrIn = (a, o) => { const d = _yrDate(a).slice(0, 10), [x, y] = o.from <= o.to ? [o.from, o.to] : [o.to, o.from]; return d >= x && d <= y; };
+// the one calendar year the dates cover exactly, or null
+const _yrWhole = o => { const y = (o.from || '').slice(0, 4); return o.from === y + '-01-01' && o.to === y + '-12-31' ? y : null; };
+function _yrPeriod(o) {
+  const y = _yrWhole(o); if (y) return y;
+  const [x, z] = o.from <= o.to ? [o.from, o.to] : [o.to, o.from], loc = document.documentElement.lang === 'id' ? 'id-ID' : 'en-US', same = x.slice(0, 4) === z.slice(0, 4);
+  const f = (s, yr) => new Date(s + 'T00:00:00').toLocaleDateString(loc, { month: 'short', day: 'numeric', ...(yr ? { year: 'numeric' } : {}) });
+  return x === z ? f(x, true) : f(x, !same) + ' – ' + f(z, true);
+}
 function yrData(o) {
-  const year = acts.filter(a => _yrDate(a).startsWith(String(o.year))).sort((a, b) => _yrDate(a) < _yrDate(b) ? -1 : 1);
+  const year = acts.filter(a => _yrIn(a, o)).sort((a, b) => _yrDate(a) < _yrDate(b) ? -1 : 1);
   const geo = new Map(); let c0 = null;
   year.forEach(a => { const l = _yrLine(a); if (!l) return; const p = decodePolyline(l); if (p.length < 2) return;
     c0 = c0 || p[0]; const kx = 111320 * Math.cos(c0[0] * Math.PI / 180);
     geo.set(a, yrResample(p.map(q => [(q[1] - c0[1]) * kx, (q[0] - c0[0]) * 111320]))); });
-  let hole = null;
-  if (o.hide && geo.size) { const h = yrHome([...geo.values()].map(p => p[0])), off = _yrOffset(); hole = [h[0] + off[0], h[1] + off[1]]; }
+  const holes = [];
+  if (o.hide && geo.size) { const off = _yrOffset(), add = h => holes.push([h[0] + off[0], h[1] + off[1]]), ll = _yrHomeAll();
+    add(yrHome([...geo.values()].map(p => p[0])));
+    if (ll) add([(ll[1] - c0[1]) * 111320 * Math.cos(c0[0] * Math.PI / 180), (ll[0] - c0[0]) * 111320]); }
   const list = year.filter(a => o.sport === 'ride' ? isRide(a) : o.sport === 'run' ? _yrRunLike(a) : true);
-  const items = list.map(a => { const p = geo.get(a), segs = p ? (o.hide ? yrTrim(p, hole) : [p]) : [];
+  const items = list.map(a => { const p = geo.get(a), segs = p ? (o.hide ? yrTrim(p, holes) : [p]) : [];
     return { date: _yrDate(a).slice(0, 10), dist: a.distance || 0, time: a.moving_time || 0, elev: a.total_elevation_gain || 0, segs, n: segs.reduce((s, x) => s + x.length, 0) }; });
-  return { year: o.year, items, word: o.sport === 'ride' ? 'rides' : o.sport === 'run' ? 'runs' : 'activities', view: yrFrame(items.map(i => i.segs), o.area === 'wide') };
+  return { label: _yrPeriod(o), years: new Set(items.map(i => i.date.slice(0, 4))).size, items, word: o.sport === 'ride' ? 'rides' : o.sport === 'run' ? 'runs' : 'activities', view: yrFrame(items.map(i => i.segs), o.area === 'wide') };
 }
 
 /* ── drawing: renderer(f) paints frame f; going back restarts the web ── */
@@ -102,10 +127,15 @@ function _yrFonts() {
 }
 function yrRenderer(canvas, d, o) {
   const W = 1080, H = o.format === 'square' ? 1080 : 1920, sq = H === W;
-  const T = { ...YR_THEMES[o.theme] }; if (o.accent) T.hi = o.accent;
+  const T = { ...YR_THEMES[o.theme], ...o.colours };
   const M = sq ? 740 : 1080, R = M / 2 - 25, mx = (W - M) / 2, my = sq ? 80 : 250;
   const Y = sq ? { date: 74, num: 940, size: 170, stat: 1020 } : { date: 215, num: 1500, size: 230, stat: 1600 };
   canvas.width = W; canvas.height = H;
+  // each part's home box [x, y, w, h]; o.pos[format][part] = { x, y, s, off } moves, scales or hides it
+  const B = { date: [W - 564, Y.date - (sq ? 40 : 50), 520, sq ? 58 : 72], map: [mx, my, M, M], num: [55, Y.num - Y.size * .82, W - 110, Y.size * 1.02], stats: [50, Y.stat - 42, W - 100, 62] };
+  const at = k => ({ x: 0, y: 0, s: 1, off: false, ...((o.pos[o.format] || {})[k] || {}) });
+  const box = k => { const [x, y, w, h] = B[k], p = at(k); return { x: x + w / 2 + p.x - w * p.s / 2, y: y + h / 2 + p.y - h * p.s / 2, w: w * p.s, h: h * p.s, off: p.off }; };
+  const put = (k, fn) => { const [x, y, w, h] = B[k], p = at(k); if (p.off) return; const X = x + w / 2, Yc = y + h / 2; c.save(); c.translate(X + p.x, Yc + p.y); c.scale(p.s, p.s); c.translate(-X, -Yc); fn(); c.restore(); };
   const c = canvas.getContext('2d');
   const layer = () => { const k = document.createElement('canvas'); k.width = k.height = M; const x = k.getContext('2d'); x.lineJoin = x.lineCap = 'round'; return x; };
   const web = layer(), lit = layer(), v = d.view, s = v ? R / v.r : 1;
@@ -133,7 +163,8 @@ function yrRenderer(canvas, d, o) {
     const e0 = i ? ends[i - 1] : 0, p = i < L ? Math.min(1, (f - e0 + 1) / Math.max(1, ends[i] - e0)) : 1;
     stamp(i);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = T.bg; c.fillRect(0, 0, W, H);
-    c.save(); c.translate(mx, my); c.beginPath(); c.arc(M / 2, M / 2, R + 6, 0, 7); c.clip();
+    put('map', () => {
+    c.translate(mx, my); c.beginPath(); c.arc(M / 2, M / 2, R + 6, 0, 7); c.clip();
     const lt = end ? Math.min(1, (f - nDraw) / 24) : 0, lit1 = lt * lt * (3 - 2 * lt);
     c.globalAlpha = 1 - lit1; c.drawImage(web.canvas, 0, 0);
     if (lit1) {
@@ -143,21 +174,21 @@ function yrRenderer(canvas, d, o) {
     for (let k = Math.max(0, i - 4); k < i; k++) { const al = 1 - (f - ends[k]) / YR_FADE; if (al > 0 && px[k].length) glow(px[k], 1e9, al * al); }
     const head = i < L && px[i].length ? glow(px[i], d.items[i].n * p, 1) : null;
     if (head) { c.beginPath(); c.arc(head[0], head[1], sq ? 8 : 10, 0, 7); c.fillStyle = T.ink; c.fill(); }
-    c.restore();
+    });
     const it = d.items[Math.min(i, L - 1)], a = cum[Math.min(i, L)], q = i < L ? p : 0, tot = [0, 1, 2].map(k => a[k] + (i < L ? (cum[i + 1][k] - a[k]) * q : 0));
     const [, mo, dy] = it.date.split('-').map(Number), num = x => Math.round(x).toLocaleString('en-US');
     const day = new Date(2000, mo - 1, 1).toLocaleDateString(document.documentElement.lang === 'id' ? 'id-ID' : 'en-US', { month: 'short' });
-    mono((end ? `${d.year}` : `${day} ${dy}, ${kmVal(it.dist).toFixed(1)} ${distUnit()}`).toUpperCase(), W - 64, Y.date, T.hi, 'right', sq ? 34 : 44, 700);
+    put('date', () => mono((end ? d.label : `${day} ${dy}${d.years > 1 ? ' ' + it.date.slice(0, 4) : ''}, ${kmVal(it.dist).toFixed(1)} ${distUnit()}`).toUpperCase(), W - 64, Y.date, T.hi, 'right', sq ? 34 : 44, 500));
     // the big number; its unit sits on the same baseline
-    const t = num(kmVal(tot[0])), disp = z => `900 expanded ${z}px Archivo, "Arial Black", ${_DISP}`, u = distUnit().toUpperCase(), uz = sq ? 44 : 58;
+    put('num', () => { const t = num(kmVal(tot[0])), disp = z => `900 expanded ${z}px Archivo, "Arial Black", ${_DISP}`, u = distUnit().toUpperCase(), uz = sq ? 44 : 58;
     c.font = disp(uz); const uw = c.measureText(u).width + 14, z = fit(disp, t, Y.size, W - 110 - uw), nw = c.measureText(t).width, x0 = (W - nw - uw) / 2;
-    c.fillStyle = T.ink; c.textAlign = 'left'; c.font = disp(z); c.fillText(t, x0, Y.num); c.font = disp(uz); c.fillText(u, x0 + nw + 14, Y.num);
-    const ms = sq ? 28 : 34;
+    c.fillStyle = T.ink; c.textAlign = 'left'; c.font = disp(z); c.fillText(t, x0, Y.num); c.font = disp(uz); c.fillText(u, x0 + nw + 14, Y.num); });
+    put('stats', () => { const ms = sq ? 28 : 34;
     mono(`${num(Math.min(i + 1, L))} ${tr(d.word)}`.toUpperCase(), 64, Y.stat, T.ink, 'left', ms, 330);
     mono(`${num(tot[1] / 3600)} ${tr('hours')}`.toUpperCase(), W / 2, Y.stat, T.ink, 'center', ms, 280);
-    mono(`+${num(elevVal(tot[2]))} ${elevUnit()}`.toUpperCase(), W - 64, Y.stat, T.ink, 'right', ms, 330);
+    mono(`+${num(elevVal(tot[2]))} ${elevUnit()}`.toUpperCase(), W - 64, Y.stat, T.ink, 'right', ms, 330); });
   }
-  return { draw, frames: N };
+  return { draw, box, W, H, frames: N };
 }
 
 /* ── MP4 ── */
@@ -209,25 +240,32 @@ function _yrEl() {
   return m;
 }
 const _yr$ = id => document.getElementById(id);
-function _yrSave() { const { year, ...p } = _yr; try { localStorage.setItem('yr_prefs', JSON.stringify(p)); } catch {} }
+function _yrSave() { const { from, to, ...p } = _yr; try { localStorage.setItem('yr_prefs', JSON.stringify(p)); } catch {} }
 function _yrBuild() {
-  const m = _yrEl(), ya = acts.filter(a => _yrDate(a).startsWith(String(_yr.year)));
+  const m = _yrEl(), ya = acts.filter(a => _yrIn(a, _yr)), whole = _yrWhole(_yr);
   const sports = [['all', 'All'], ...(ya.some(isRide) ? [['ride', 'Rides']] : []), ...(ya.some(_yrRunLike) ? [['run', 'Runs']] : [])];
   if (!sports.some(s => s[0] === _yr.sport)) _yr.sport = 'all';
   const chips = (key, list) => `<div class="wrap-chips" role="group">${list.map(([k, n]) => `<button type="button" class="wrap-chip${String(_yr[key]) === String(k) ? ' on' : ''}" aria-pressed="${String(_yr[key]) === String(k)}" data-key="${key}" data-k="${k}">${tr(n)}</button>`).join('')}</div>`;
-  const hi = _yr.accent || YR_THEMES[_yr.theme].hi;
+  const col = { ...YR_THEMES[_yr.theme], ..._yr.colours }, dark = _lum(col.bg) < 128;
   m.innerHTML = `<div class="wrap-shell">
-    <div class="wrap-stage${_yr.format === 'square' ? ' sq' : ''}"><canvas id="yrCanvas" width="1080" height="1920" role="img" aria-label="${tr('Year in Routes')}"></canvas></div>
+    <div class="wrap-stage${_yr.format === 'square' ? ' sq' : ''}"><canvas id="yrCanvas" width="1080" height="1920" role="img" aria-label="${tr('Year in Routes')}"></canvas><div class="yr-sel" id="yrSel" tabindex="0" role="application" aria-label="${tr('Selected part: drag it or use the arrow keys')}" hidden></div></div>
     <div class="wrap-side">
       <div class="wrap-head"><div><div class="wrap-kicker">Ascent</div><div class="wrap-title">${tr('Year in Routes')}</div></div><button class="wrap-x" type="button" id="yrClose" aria-label="${tr('Close')}">✕</button></div>
       <input type="range" id="yrSeek" class="yr-seek" min="0" max="1" value="0" aria-label="${tr('Position')}">
       <fieldset id="yrOpts" class="yr-opts">
-        <label class="wrap-lbl" for="yrYear">${tr('Year')}</label><select id="yrYear" class="wrap-select">${yrYears().map(y => `<option${y === String(_yr.year) ? ' selected' : ''}>${y}</option>`).join('')}</select>
+        <label class="wrap-lbl" for="yrYear">${tr('Period')}</label><select id="yrYear" class="wrap-select">${whole ? '' : `<option value="" selected>${tr('Custom dates')}</option>`}${yrYears().map(y => `<option${y === whole ? ' selected' : ''}>${y}</option>`).join('')}</select>
+        <div class="yr-dates"><label>${tr('From')}<input type="date" id="yrFrom" class="wrap-select" value="${_yr.from}"></label><label>${tr('To')}<input type="date" id="yrTo" class="wrap-select" value="${_yr.to}"></label></div>
         ${sports.length > 1 ? `<div class="wrap-lbl">${tr('Activities')}</div>${chips('sport', sports)}` : ''}
         <div class="wrap-lbl">${tr('Map area')}</div>${chips('area', [['main', 'Main area'], ['wide', 'Wide']])}
         <div class="wrap-lbl">${tr('Format')}</div>${chips('format', [['story', 'Story 9:16'], ['square', 'Square 1:1']])}
         <div class="wrap-lbl">${tr('Length')}</div>${chips('secs', [[15, '15 s'], [30, '30 s'], [45, '45 s']])}
-        <div class="wrap-lbl">${tr('Colour')}</div><div class="wrap-swatches yr-sw">${Object.entries(YR_THEMES).map(([k, t]) => `<button type="button" class="wrap-swatch${k === _yr.theme ? ' on' : ''}" data-theme="${k}" title="${t.name}" aria-label="${t.name}" aria-pressed="${k === _yr.theme}" style="background:radial-gradient(circle, ${t.hi} 0 38%, ${t.bg} 40%)"></button>`).join('')}<input type="color" id="yrAccent" value="${hi}" aria-label="${tr('Line colour')}" title="${tr('Line colour')}"></div>
+        <div class="wrap-lbl">${tr('Mode')}</div><div class="wrap-chips" role="group">${[['paper', 'Light', !dark], ['night', 'Dark', dark]].map(([k, n, on]) => `<button type="button" class="wrap-chip${on ? ' on' : ''}" aria-pressed="${on}" data-mode="${k}">${tr(n)}</button>`).join('')}</div>
+        <div class="wrap-lbl">${tr('Colour')}</div><div class="wrap-swatches yr-sw">${Object.entries(YR_THEMES).map(([k, t]) => `<button type="button" class="wrap-swatch${k === _yr.theme ? ' on' : ''}" data-theme="${k}" title="${t.name}" aria-label="${t.name}" aria-pressed="${k === _yr.theme}" style="background:radial-gradient(circle, ${t.hi} 0 38%, ${t.bg} 40%)"></button>`).join('')}</div>
+        <div class="yr-cols">${YR_COLOURS.map(([k, n]) => `<label><input type="color" data-col="${k}" value="${col[k]}"><span>${tr(n)}</span></label>`).join('')}</div>
+        <div class="wrap-lbl">${tr('Layout')}</div><div class="yr-hint">${tr('Tap a part of the preview, then drag it. Arrow keys nudge it.')}</div>
+        <div class="wrap-chips" role="group" id="yrParts">${YR_PARTS.map(([k, n]) => `<button type="button" class="wrap-chip" data-part="${k}">${tr(n)}</button>`).join('')}</div>
+        <div id="yrPart" class="yr-part" hidden><label>${tr('Size')}<input type="range" id="yrSize" class="yr-seek" min="40" max="160"></label><label class="yr-check"><input type="checkbox" id="yrShow"> ${tr('Show')}</label></div>
+        <button type="button" class="wrap-chip yr-reset" id="yrReset">${tr('Reset layout')}</button>
         <label class="yr-check"><input type="checkbox" id="yrHide"${_yr.hide ? ' checked' : ''}> ${tr('Hide home and route ends')}</label>
         <label class="yr-check"><input type="checkbox" id="yrMusic"${_yr.music ? ' checked' : ''}> ${tr('Add music to the video')}</label>
       </fieldset>
@@ -241,21 +279,69 @@ function _yrBuild() {
   const set = (k, v) => { _yr[k] = v; _yrSave(); const top = m.querySelector('.wrap-side').scrollTop; _yrBuild(); m.querySelector('.wrap-side').scrollTop = top;
     const b = [...m.querySelectorAll(`[data-key="${k}"]`)].find(x => x.dataset.k === String(v)) || (k === 'theme' && m.querySelector(`[data-theme="${v}"]`)); if (b) b.focus({ preventScroll: true }); };
   m.querySelectorAll('[data-key]').forEach(b => b.onclick = () => set(b.dataset.key, b.dataset.key === 'secs' ? +b.dataset.k : b.dataset.k));
-  m.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { _yr.accent = null; set('theme', b.dataset.theme); });
-  _yr$('yrYear').onchange = e => set('year', e.target.value);
-  _yr$('yrAccent').onchange = e => set('accent', e.target.value);
+  m.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { _yr.colours = {}; set('theme', b.dataset.theme); });
+  // light / dark swaps the background, text and web, and keeps a picked line colour
+  m.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { const k = b.dataset.mode; _yr.colours = _yr.colours.hi ? { hi: _yr.colours.hi } : {}; set('theme', k); m.querySelector(`[data-mode="${k}"]`).focus({ preventScroll: true }); });
+  m.querySelectorAll('[data-col]').forEach(i => { i.oninput = () => { _yr.colours[i.dataset.col] = i.value; _yrSave(); _yrRefresh(); }; });
+  const setDates = (from, to, id) => { if (!from || !to) return; _yr.from = from; _yr.to = to; const top = m.querySelector('.wrap-side').scrollTop; _yrRun.f = 0; _yrBuild(); m.querySelector('.wrap-side').scrollTop = top; _yr$(id).focus({ preventScroll: true }); };
+  _yr$('yrYear').onchange = e => { const y = e.target.value; if (y) setDates(y + '-01-01', y + '-12-31', 'yrYear'); };
+  _yr$('yrFrom').onchange = e => setDates(e.target.value, _yr.to, 'yrFrom');
+  _yr$('yrTo').onchange = e => setDates(_yr.from, e.target.value, 'yrTo');
+  _yrLayoutUI(m);
   _yr$('yrHide').onchange = e => { set('hide', e.target.checked); _yr$('yrHide').focus({ preventScroll: true }); };
   _yr$('yrMusic').onchange = e => { _yr.music = e.target.checked; _yrSave(); };
   _yr$('yrClose').onclick = closeYearRoutes;
   _yr$('yrPlay').onclick = () => { if (!_yrRun.playing && _yrRun.f >= _yrRun.r.frames - 1) _yrRun.f = 0; _yrPlay(!_yrRun.playing); };
   _yr$('yrSeek').oninput = e => { _yrRun.f = +e.target.value; _yrPlay(false); _yrRun.r.draw(_yrRun.f); };
   _yr$('yrGo').onclick = _yrMake;
-  const d = yrData(_yr), has = !!d.view;
-  _yrRun.r = has ? yrRenderer(_yr$('yrCanvas'), d, _yr) : null; _yrRun.f = 0;
+  // keep the place in the film while options change
+  const d = _yrRun.d = yrData(_yr), has = !!d.view, was = _yrRun.r, part = was ? _yrRun.f / was.frames : 0, playing = was ? _yrRun.playing : !REDUCED_MOTION;
+  cancelAnimationFrame(_yrRun.raf);
+  _yrRun.r = has ? yrRenderer(_yr$('yrCanvas'), d, _yr) : null; _yrRun.f = has ? Math.floor(part * _yrRun.r.frames) : 0;
   ['yrGo', 'yrPlay', 'yrSeek'].forEach(id => { _yr$(id).disabled = !has; });
   const drawn = d.items.filter(i => i.n && i.segs.some(g => g.some(p => _yrD(p, d.view.c) <= d.view.r))).length;
   _yr$('yrNote').textContent = has ? trf('{0} of {1} activities are drawn on the map; all of them count in the totals.', drawn, d.items.length) : tr('No GPS routes to draw for this choice.');
-  if (has) { _yr$('yrSeek').max = _yrRun.r.frames - 1; if (REDUCED_MOTION) { _yrRun.f = _yrRun.r.frames - 1; _yrRun.r.draw(_yrRun.f); _yr$('yrSeek').value = _yrRun.f; } _yrPlay(!REDUCED_MOTION); }
+  if (has) { if (!was && REDUCED_MOTION) _yrRun.f = _yrRun.r.frames - 1; _yr$('yrSeek').max = _yrRun.r.frames - 1; _yr$('yrSeek').value = _yrRun.f; _yrRun.r.draw(_yrRun.f); }
+  _yrPlay(has && playing); _yrSelect(has ? _yrRun.sel : null);
+}
+// same data, new colours
+function _yrRefresh() { if (!_yrRun.r) return; const on = _yrRun.playing; _yrPlay(false); _yrRun.r = yrRenderer(_yr$('yrCanvas'), _yrRun.d, _yr); _yrRun.r.draw(_yrRun.f); _yrPlay(on); }
+
+/* ── layout: tap a part, drag it, resize or hide it. The outline is a DOM box
+   over the canvas, so it can't end up in the video ── */
+function _yrMove(k, change) {
+  const all = _yr.pos[_yr.format] = _yr.pos[_yr.format] || {}, p = all[k] = { x: 0, y: 0, s: 1, off: false, ...all[k], ...change }, r = _yrRun.r;
+  const b = r.box(k), cx = b.x + b.w / 2, cy = b.y + b.h / 2;                    // the middle stays on the card
+  p.x += Math.max(0, Math.min(r.W, cx)) - cx; p.y += Math.max(0, Math.min(r.H, cy)) - cy;
+  _yrSave(); r.draw(Math.floor(_yrRun.f)); _yrSelect(k);
+}
+function _yrSelect(k) {
+  _yrRun.sel = k; const r = _yrRun.r, box = _yr$('yrSel'), b = k && r ? r.box(k) : null;
+  document.querySelectorAll('#yrParts [data-part]').forEach(x => { x.classList.toggle('on', x.dataset.part === k); x.setAttribute('aria-pressed', x.dataset.part === k); });
+  _yr$('yrPart').hidden = !b; box.hidden = !b || b.off || _yrRun.enc; if (!b) return;
+  Object.assign(box.style, { left: b.x / r.W * 100 + '%', top: b.y / r.H * 100 + '%', width: b.w / r.W * 100 + '%', height: b.h / r.H * 100 + '%' });
+  const p = (_yr.pos[_yr.format] || {})[k] || {}; _yr$('yrSize').value = Math.round((p.s || 1) * 100); _yr$('yrShow').checked = !p.off;
+}
+function _yrLayoutUI(m) {
+  const cv = _yr$('yrCanvas'), sel = _yr$('yrSel');
+  const pt = e => { const q = cv.getBoundingClientRect(); return [(e.clientX - q.left) / q.width * _yrRun.r.W, (e.clientY - q.top) / q.height * _yrRun.r.H]; };
+  const hit = ([x, y]) => (['date', 'stats', 'num', 'map'].find(k => { const b = _yrRun.r.box(k); return !b.off && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) || null);
+  const drag = e => {
+    const k = _yrRun.sel, from = pt(e), p = { x: 0, y: 0, ...((_yr.pos[_yr.format] || {})[k] || {}) }, snap = v => Math.abs(v) < 14 ? 0 : v;   // snaps back to its own place
+    e.preventDefault(); sel.focus({ preventScroll: true }); try { sel.setPointerCapture(e.pointerId); } catch {}
+    sel.onpointermove = ev => { const q = pt(ev); _yrMove(k, { x: snap(p.x + q[0] - from[0]), y: snap(p.y + q[1] - from[1]) }); };
+    sel.onpointerup = sel.onpointercancel = () => { sel.onpointermove = null; };
+  };
+  // a mouse picks and drags in one go; touch taps first, so the page still scrolls
+  cv.onpointerdown = e => { if (!_yrRun.r || _yrRun.enc || e.pointerType === 'touch') return; _yrSelect(hit(pt(e))); if (_yrRun.sel) drag(e); };
+  cv.onclick = e => { if (_yrRun.r && !_yrRun.enc && e.pointerType === 'touch') _yrSelect(hit(pt(e))); };
+  sel.onpointerdown = e => { if (_yrRun.enc) return; const k = hit(pt(e)); if (k && k !== _yrRun.sel && _yrRun.sel === 'map') _yrSelect(k); drag(e); };
+  sel.onkeydown = e => { const s = e.shiftKey ? 40 : 8, d = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key]; if (!d) return; e.preventDefault();
+    const p = (_yr.pos[_yr.format] || {})[_yrRun.sel] || {}; _yrMove(_yrRun.sel, { x: (p.x || 0) + d[0], y: (p.y || 0) + d[1] }); };
+  m.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { if (_yrRun.r) _yrSelect(_yrRun.sel === b.dataset.part ? null : b.dataset.part); });
+  _yr$('yrSize').oninput = e => _yrMove(_yrRun.sel, { s: e.target.value / 100 });
+  _yr$('yrShow').onchange = e => _yrMove(_yrRun.sel, { off: !e.target.checked });
+  _yr$('yrReset').onclick = () => { _yr.pos[_yr.format] = {}; _yrSave(); if (_yrRun.r) { _yrRun.r.draw(Math.floor(_yrRun.f)); _yrSelect(null); } };
 }
 function _yrPlay(on) {
   cancelAnimationFrame(_yrRun.raf); _yrRun.playing = on; _yr$('yrPlay').textContent = on ? tr('Pause') : tr('Play');
@@ -271,13 +357,13 @@ function _yrPlay(on) {
 async function _yrMake() {
   if (_yrRun.enc) { _yrRun.cancel = true; return; }
   const go = _yr$('yrGo'), note = _yr$('yrNote'), link = _yr$('yrLink'), share = _yr$('yrShare'), lock = on => { ['yrOpts', 'yrPlay', 'yrSeek'].forEach(id => { _yr$(id).disabled = on; }); };
-  _yrRun.enc = true; _yrRun.cancel = false; _yrPlay(false); lock(true); link.style.display = share.style.display = 'none'; go.textContent = tr('Preparing…');
+  _yrRun.enc = true; _yrRun.cancel = false; _yrPlay(false); _yrSelect(null); lock(true); link.style.display = share.style.display = 'none'; go.textContent = tr('Preparing…');
   try {
     await _yrFonts();
     const out = await yrEncode(_yr$('yrCanvas'), _yrRun.r, _yr, p => { go.textContent = trf('Making video… {0}% (tap to stop)', Math.round(p * 100)); _yr$('yrSeek').value = p * _yrRun.r.frames; });
     if (out) {
       if (_yrRun.url) URL.revokeObjectURL(_yrRun.url);
-      const name = `ascent-${_yr.year}-in-routes${_yr.format === 'square' ? '-square' : ''}.mp4`, file = new File([out.blob], name, { type: 'video/mp4' });
+      const name = `ascent-${_yrWhole(_yr) || _yr.from + '-to-' + _yr.to}-in-routes${_yr.format === 'square' ? '-square' : ''}.mp4`, file = new File([out.blob], name, { type: 'video/mp4' });
       link.href = _yrRun.url = URL.createObjectURL(out.blob); link.download = name; link.style.display = '';
       link.textContent = tr('Download MP4') + ' (' + (out.blob.size / 1048576).toFixed(1) + ' MB)';
       if (navigator.canShare && navigator.canShare({ files: [file] })) { share.style.display = ''; share.onclick = () => navigator.share({ files: [file] }).catch(() => {}); }
@@ -291,7 +377,8 @@ function openYearRoutes() {
   if (typeof acts === 'undefined' || !acts.length) { setStatus(tr('Load your activities first'), 'error'); return; }
   const ys = yrYears(); if (!ys.length) { setStatus(tr('No GPS routes to draw for this choice.'), 'error'); return; }
   if (_yrRun.enc) { _yrEl().classList.add('open'); return; }
-  if (!ys.includes(String(_yr.year))) _yr.year = ys[0];
+  if (!_yr.from) { _yr.from = ys[0] + '-01-01'; _yr.to = ys[0] + '-12-31'; }
+  _yrRun.r = null; _yrRun.sel = null;
   const m = _yrEl(); m.classList.add('open'); document.body.style.overflow = 'hidden'; _yrBuild(); _yr$('yrClose').focus({ preventScroll: true });
   _yrFonts().then(() => { if (m.classList.contains('open') && !_yrRun.playing && !_yrRun.enc && _yrRun.r) _yrRun.r.draw(_yrRun.f); });
 }
