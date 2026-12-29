@@ -258,3 +258,16 @@
 .wrap-video { grid-column: 1 / -1; background: #fff; color: #111; }
 .wrap-video:hover { background: #e9e9e9; }
 .wrap-vlink { display: block; margin-top: 8px; padding: 11px; border-radius: 12px; background: #fc4c02; color: #fff; text-align: center; font: 700 13px -apple-system, sans-serif; text-decoration: none; }
+
+/* ── Year in Routes (js/year-routes.js), on the Year in Sport shell ── */
+.yr-modal .wrap-side { max-height: 88vh; overflow-y: auto; scrollbar-width: thin; padding: 2px 4px; }
+.yr-opts { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.yr-opts:disabled { opacity: .45; }
+.yr-seek { width: 100%; accent-color: #fc4c02; margin: 0; }
+.yr-sw { align-items: center; }
+.yr-sw input[type=color] { width: 44px; height: 38px; margin-left: 6px; border: 1.5px solid rgba(255,255,255,.35); border-radius: 10px; background: none; padding: 2px; cursor: pointer; }
+.yr-check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 4px; cursor: pointer; }
+.yr-check input { width: 18px; height: 18px; accent-color: #fc4c02; margin: 0; }
+.yr-modal .wrap-btn:disabled { opacity: .45; cursor: default; }
+.yr-modal :is(button, a, select, input):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 760px) { .yr-modal .wrap-shell { overflow-x: hidden; } .yr-modal .wrap-side { max-height: none; overflow: visible; padding: 14px 16px calc(28px + env(safe-area-inset-bottom)); } }

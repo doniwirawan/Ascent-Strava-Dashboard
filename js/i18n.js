@@ -199,6 +199,7 @@ const I18N = {
    (nav links, section titles, static stat-card labels & subs). The English
    text stays in the HTML; this map provides the Indonesian. ── */
 const APP_ID = {
+  'Year in Routes': 'Setahun dalam Rute',
   // sidebar nav + groups + actions
   'Overview': 'Ikhtisar', 'Cycling': 'Bersepeda', 'Running': 'Lari', 'Trends': 'Tren',
   'Best Efforts': 'Upaya Terbaik', 'Eddington': 'Eddington', 'Activities': 'Aktivitas',
@@ -1370,6 +1371,33 @@ const TR_ID = {
   'One step per line, power as % of FTP: 20m 90% · ramp 10m 50-75% · repeats 5x(4m 115%, 4m 50%) · durations 30s, 4m30s, 1h30m.': 'Satu langkah per baris, power dalam % FTP: 20m 90% · ramp 10m 50-75% · ulangan 5x(4m 115%, 4m 50%) · durasi 30s, 4m30s, 1h30m.',
   'Or just a duration (min)': 'Atau cukup durasi (menit)', 'Notes (optional)': 'Catatan (opsional)',
   'Garmin, Wahoo, iGPSport, Hammerhead…': 'Garmin, Wahoo, iGPSport, Hammerhead…', 'ERG mode, % of FTP': 'Mode ERG, % FTP',
+  // Year in Routes (year-routes.js)
+  'Year in Routes': 'Setahun dalam Rute',
+  'Pause': 'Jeda',
+  'Play': 'Putar',
+  'Year': 'Tahun',
+  'Runs': 'Lari',
+  'Format': 'Format',
+  'Colour': 'Warna',
+  'hours': 'jam',
+  'activities': 'aktivitas',
+  'runs': 'lari',
+  'Position': 'Posisi',
+  'Preparing…': 'Menyiapkan…',
+  'Map area': 'Area peta',
+  'Main area': 'Area utama',
+  'Wide': 'Luas',
+  'Line colour': 'Warna garis',
+  'Hide home and route ends': 'Sembunyikan rumah dan ujung rute',
+  'Add music to the video': 'Tambahkan musik ke video',
+  'Make video': 'Buat video',
+  'Making video… {0}% (tap to stop)': 'Membuat video… {0}% (ketuk untuk berhenti)',
+  'Your video is ready.': 'Video Anda siap.',
+  'This browser can’t add the music, so the video is silent.': 'Browser ini tidak bisa menambahkan musik, jadi videonya tanpa suara.',
+  'No GPS routes to draw for this choice.': 'Tidak ada rute GPS untuk pilihan ini.',
+  '{0} of {1} activities are drawn on the map; all of them count in the totals.': '{0} dari {1} aktivitas digambar di peta; semuanya dihitung dalam total.',
+  'Making a video needs a recent Chrome, Edge or Safari.': 'Membuat video memerlukan Chrome, Edge, atau Safari versi terbaru.',
+  'Load your activities first': 'Muat aktivitas Anda dulu',
 };
 window.tr = function (s) {
   return (window.LANG === 'id' && TR_ID[s] != null) ? TR_ID[s] : s;
