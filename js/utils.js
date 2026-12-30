@@ -203,7 +203,7 @@ function chartOpts(unit='', legend=false) {
 
 const _ALL_SECTIONS=['statRow','cyclingSection','runningSection','walkSection','swimSection','otherSection','trendsSection','actSection','calSection',
   'eddySection','trainingSection','planSection','powerSection','sleepSection','bestSection','gearSection','heatSection',
-  'segmentsSection','gapsSection','milestonesSection','photosSection','fixSection','coachSection','settingsSection','helpSection','dataSection','cyclingBuysSection','chaseSection','streetSection'];
+  'segmentsSection','gapsSection','milestonesSection','photosSection','fixSection','coachSection','settingsSection','helpSection','dataSection','cyclingBuysSection','streetSection'];
 
 // True while the Overview (statRow) is the section on screen. Overview-only
 // cards that fill asynchronously must check this before unhiding themselves —
@@ -245,8 +245,10 @@ function navScrollTo(id, btn) {
   document.querySelectorAll('.nav-link').forEach(b=>b.classList.remove('active'));
   if(btn) btn.classList.add('active');
   // Lazy-init heatmap when first shown
-  if(id==='chaseSection' && typeof renderChase==='function') renderChase();
-  if(id==='streetSection' && typeof renderStreetGuide==='function') renderStreetGuide();
+  if(id==='streetSection'){
+    if(typeof renderChase==='function') renderChase();          // route generator (owner only)
+    if(typeof renderStreetGuide==='function') renderStreetGuide();
+  }
   if(id==='heatSection'){
     if(!leafletMapInst) renderHeatmap();
     else setTimeout(()=>{try{leafletMapInst.invalidateSize();}catch{}},80);
@@ -456,11 +458,13 @@ function mapPointMenu(map) {
 
 /* Add the basemap to a Leaflet map. Pass {switcher:true} to also attach the
    Dark/Satellite/Terrain/Relief layer control; the pick is remembered across
-   visits. Any other option is merged into the tileLayer. */
+   visits. {names:true} turns street names on by itself in the views that have none
+   (Satellite, Relief) and leaves the remembered names setting alone. Any other
+   option is merged into the tileLayer. */
 function addBasemap(map, extra) {
   extra = extra || {};
-  const switcher = extra.switcher;
-  delete extra.switcher;
+  const switcher = extra.switcher, names = extra.names;
+  delete extra.switcher; delete extra.names;
 
   const mk = v => L.tileLayer(v.url, Object.assign({}, v.opts, extra));
   const applyInvert = v => {
@@ -482,17 +486,19 @@ function addBasemap(map, extra) {
   // grey: Esri draws the roads peach/yellow, which read like the heatmap's own colours
   const labels = L.layerGroup(BASEMAP_LABELS.map(u => L.tileLayer(u, { maxZoom: 19, className: 'map-labels-tiles', attribution: 'Labels &copy; Esri' })));
   let labelsOn = false; try { labelsOn = localStorage.getItem('map_labels') === '1'; } catch {}
-  if (labelsOn) labels.addTo(map);
+  const nameless = v => v.id === 'sat' || v.id === 'relief';
+  if (names ? nameless(start) : labelsOn) labels.addTo(map);
   map._labels = labels;                   // the heatmap's Clean mode turns it on
   L.control.layers(layers, { [T('Road & place names')]: labels }, { position: 'topright' }).addTo(map);
   map.on('overlayadd overlayremove', e => {
-    if (e.layer === labels) try { localStorage.setItem('map_labels', e.type === 'overlayadd' ? '1' : '0'); } catch {}
+    if (e.layer === labels && !names) try { localStorage.setItem('map_labels', e.type === 'overlayadd' ? '1' : '0'); } catch {}
   });
   map.on('baselayerchange', e => {
     const v = byLayer.get(e.layer);
     if (!v) return;
     applyInvert(v);
     map._bmView = v;
+    if (names) { if (nameless(v)) labels.addTo(map); else labels.remove(); }
     try { localStorage.setItem('map_view', v.id); } catch {}
   });
   return active;

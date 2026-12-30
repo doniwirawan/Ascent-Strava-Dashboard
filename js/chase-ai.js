@@ -443,7 +443,7 @@ function chaseAiShow(i, list) {
     ${o.elev ? '<canvas id="caiProfile" class="cai-profile"></canvas>' : ''}`;
   if (_caiMap) { try { _caiMap.remove(); } catch {} _caiMap = null; }
   _caiMap = L.map('caiMap', { zoomControl: true, scrollWheelZoom: true });
-  addBasemap(_caiMap, { switcher: true });
+  addBasemap(_caiMap, { switcher: true, names: true });
   mapPointMenu(_caiMap);
   if (_caiLine === 'highlight') {
     const runs = []; let run = null;

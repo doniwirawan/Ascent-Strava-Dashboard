@@ -44,15 +44,12 @@ function renderAll() {
   const slpNav = document.getElementById('sleepNavLink');
   if(slpNav) slpNav.style.display = (typeof _slpIsOwner==='function' && _slpIsOwner()) ? '' : 'none';
   // Cycling purchases: personal spending from the purchase tracker — owner only too
-  // Chase routes start and finish at home — owner only
-  const crNav = document.getElementById('chaseNavLink');
-  if(crNav) crNav.style.display = (typeof _slpIsOwner==='function' && _slpIsOwner()) ? '' : 'none';
   const cbNav = document.getElementById('cyclingBuysNavLink');
   if(cbNav) cbNav.style.display = (typeof cbIsOwner==='function' && cbIsOwner()) ? '' : 'none';
 
   // Restore the last section the user had open before refresh (default: Overview)
   let last = 'statRow';
-  try { const s = localStorage.getItem('lastSection'); if (s && _ALL_SECTIONS.includes(s) && !(typeof isViewOff === 'function' && isViewOff('page:' + s))) last = s; } catch {}
+  try { const s = localStorage.getItem('lastSection') === 'chaseSection' ? 'streetSection' : localStorage.getItem('lastSection'); if (s && _ALL_SECTIONS.includes(s) && !(typeof isViewOff === 'function' && isViewOff('page:' + s))) last = s; } catch {}
   const navBtn = document.querySelector('#sidebarNav .nav-link[onclick*="'+last+'"]') || document.querySelector('#sidebarNav .nav-link');
   navScrollTo(last, navBtn);
   // Route Builder hidden for now — don't auto-reopen it on load.

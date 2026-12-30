@@ -43,7 +43,7 @@ js/
   render-charts.js  — Charts section: Chart.js wrappers
   render-sections.js — All other sections: Trophies, Segments, Monthly, Gear, Photos, etc.
   year-routes.js    — Year in Routes: animated map of a year's routes, live preview + MP4 export
-  street-guide.js   — Route Preview: step along an activity, planned route or GPX/FIT in Street View (maths ported from gpx-street-guide, MIT)
+  street-guide.js   — Routes page (`streetSection`), under the owner-only route generator (chase-routes.js / chase-ai.js): Street View preview, step along an activity, planned route or GPX/FIT in Street View (maths ported from gpx-street-guide, MIT)
   story-core.js     — Story card: state vars, STAT_DEFS, SCHEMES, LAYOUTS, getScheme
   story-draw.js     — Story card: drawRoute, drawIcon canvas helpers
   story-layouts.js  — Story card: drawLayout() with all 19 layout switch cases

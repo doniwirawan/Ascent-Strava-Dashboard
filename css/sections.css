@@ -1805,7 +1805,8 @@ body.on-coach .fab-group { display: none !important; }
 .tr-anchor { display: block; scroll-margin-top: calc(var(--nav-h) + 60px); }
 html { scroll-behavior: smooth; }
 
-/* ── Route Preview (street-guide.js) ── */
+/* ── Routes page: Street View preview (street-guide.js) ── */
+#streetBody { scroll-margin-top: calc(var(--nav-h) + 14px); }
 .sg-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .sg-input { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 10px; font-size: 13px; min-width: 0; }
 .sg-row #sgPick { flex: 1 1 260px; }

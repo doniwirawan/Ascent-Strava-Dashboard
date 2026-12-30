@@ -1,4 +1,4 @@
-/* ── ROUTE PREVIEW ────────────────────────────────────────────────────────────
+/* ── ROUTES PAGE: STREET VIEW PREVIEW ────────────────────────────────────────────────────────────
    Ride a route in Google Street View before (or after) riding it: step forward
    and back, and the view follows the road. Works on any activity with GPS, a
    saved Chase route, a suggested loop, or a GPX / FIT file. Shows the next turn,
@@ -197,7 +197,8 @@ async function _sgLoad(src, name, get) {
     if (seq !== _sgSeq) return;
     Object.assign(_sg, { msg: (e && e.message) || tr('Could not open this route.'), err: true });
   }
-  if (_sgVisible()) _sgRender();
+  if (_sgVisible()) { _sgRender(); if (_sg.jump) _sgJump(); }
+  _sg.jump = false;
 }
 const _sgVisible = () => { const el = document.getElementById('streetSection'); return !!el && el.style.display !== 'none'; };
 // median of your latest outdoor rides (runs if there are none), for the time estimate
@@ -224,7 +225,13 @@ async function _sgOpenFile(f) {
   });
 }
 // from the other pages: an activity, or a planned route's [lat, lng] points
-function _sgGoTo() { navScrollTo('streetSection', document.querySelector('#sidebarNav .nav-link[onclick*="streetSection"]')); }
+// The preview sits under the route generator on the same page, so bring it into view: now, and
+// again once the route has loaded (until then the page may be too short to scroll that far).
+const _sgJump = () => { const el = _sg$('streetBody'); if (el) el.scrollIntoView({ behavior: smoothB(), block: 'start' }); };
+function _sgGoTo() {
+  if (!_sgVisible()) navScrollTo('streetSection', document.querySelector('#sidebarNav .nav-link[onclick*="streetSection"]'));
+  _sg.jump = !_sg.R; setTimeout(_sgJump, 60);
+}
 function streetGuideActivity(id) { closeActivityModal(); _sgOpenAct(id); _sgGoTo(); }
 function streetGuideRoute(name, pts, src) { _sgLoad(src || 'route', name || tr('Route'), async () => ({ pts })); _sgGoTo(); }
 
@@ -248,11 +255,12 @@ function _sgRender() {
       : `<div class="tr-basis-note">${tr('Nothing steep or long enough to list.')}</div>`}</div>`;
   box.innerHTML = `
     <div class="card sg-source">
+      <div class="card-title">${tr('Street View preview')}</div>
       <div class="chart-note">${tr('See the road before you ride it. Pick a route, then step along it in Google Street View.')}</div>
       <div class="sg-row">
         <select id="sgPick" class="sg-input" aria-label="${tr('Route')}">
           <option value=""${known ? '' : ' selected'}>${tr('Choose a route…')}</option>
-          ${saved.length ? `<optgroup label="${tr('Chase Routes')}">${saved.map(o => opt('chase:' + o.at, `${o.title} · ${fmtD(o.km * 1000)}`)).join('')}</optgroup>` : ''}
+          ${saved.length ? `<optgroup label="${tr('Generated routes')}">${saved.map(o => opt('chase:' + o.at, `${o.title} · ${fmtD(o.km * 1000)}`)).join('')}</optgroup>` : ''}
           ${list.length ? `<optgroup label="${tr('Activities')}">${list.map(a => opt('act:' + a.id, `${fmtDt(a.start_date_local || a.start_date)} · ${a.name || ''} · ${fmtD(a.distance)}`)).join('')}</optgroup>` : ''}
         </select>
         <button type="button" class="btn" id="sgFileBtn">${tr('Open GPX or FIT file')}</button>
@@ -344,7 +352,7 @@ function _sgBuildMap() {
   if (!window.L) return;
   const R = _sg.R, step = Math.max(1, Math.ceil(R.P.length / 4000)), line = R.P.filter((_, i) => i % step === 0 || i === R.P.length - 1).map(p => [p[0], p[1]]);
   _sgMap = L.map('sgMap', { zoomControl: true, scrollWheelZoom: true, preferCanvas: true });
-  addBasemap(_sgMap, { switcher: true }); mapPointMenu(_sgMap);
+  addBasemap(_sgMap, { switcher: true, names: true }); mapPointMenu(_sgMap);
   const all = L.polyline(line, { color: '#8ab4a0', weight: 4, opacity: .95 }).addTo(_sgMap);
   const done = L.polyline([], { color: '#fc4c02', weight: 5, opacity: 1, interactive: false }).addTo(_sgMap);
   const dot = (p, c) => L.circleMarker(p, { radius: 6, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(_sgMap);

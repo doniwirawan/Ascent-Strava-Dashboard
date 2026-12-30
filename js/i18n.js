@@ -146,7 +146,7 @@ const I18N = {
     'h.sec.9d': 'Total per sepeda dan per sepatu (jarak dan jumlah), diambil dari perlengkapan yang terdaftar di profil Strava Anda.',
     'h.sec.10t': 'Heatmap',
     'h.sec.10d': 'Peta interaktif dengan setiap jejak GPS rute ditumpuk, sehingga jalan yang paling sering Anda lalui bersinar paling terang.',
-    'h.sec.17t': 'Pratinjau Rute',
+    'h.sec.17t': 'Rute',
     'h.sec.17d': 'Susuri aktivitas, rute rencana, atau file GPX / FIT di Google Street View, lengkap dengan belokan berikutnya, kemiringan, tanjakan, dan turunan.',
     'h.sec.11t': 'Segmen',
     'h.sec.11d': 'Segmen berbintang Anda dengan peta, waktu PR Anda, status KOM/QOM, dan VAM tiap segmen. Ketuk tombol <b>perbesar</b> pada segmen mana pun untuk membuka peta besar yang dapat diperbesar dengan rute penuh dan semua detail.',
@@ -201,12 +201,12 @@ const I18N = {
    (nav links, section titles, static stat-card labels & subs). The English
    text stays in the HTML; this map provides the Indonesian. ── */
 const APP_ID = {
-  'Route Preview': 'Pratinjau Rute',
+  'Routes': 'Rute',
   'Year in Routes': 'Setahun dalam Rute',
   // sidebar nav + groups + actions
   'Overview': 'Ikhtisar', 'Cycling': 'Bersepeda', 'Running': 'Lari', 'Trends': 'Tren',
   'Best Efforts': 'Upaya Terbaik', 'Eddington': 'Eddington', 'Activities': 'Aktivitas',
-  'Chase Routes': 'Rute Buruan', 'Calendar': 'Kalender', 'Monthly': 'Bulanan', 'Photos': 'Foto', 'Heatmap': 'Heatmap',
+  'Calendar': 'Kalender', 'Monthly': 'Bulanan', 'Photos': 'Foto', 'Heatmap': 'Heatmap',
   'Photo from': 'Foto dari', 'Activity photo': 'Foto aktivitas',
   'Fun facts': 'Fakta seru',
   'Segments': 'Segmen', 'Gear': 'Perlengkapan', 'Milestones': 'Milestone', 'Rewind': 'Kilas Balik',
@@ -1415,9 +1415,9 @@ const TR_ID = {
   '{0} of {1} activities are drawn on the map; all of them count in the totals.': '{0} dari {1} aktivitas digambar di peta; semuanya dihitung dalam total.',
   'Making a video needs a recent Chrome, Edge or Safari.': 'Membuat video memerlukan Chrome, Edge, atau Safari versi terbaru.',
   'Load your activities first': 'Muat aktivitas Anda dulu',
-  // Route Preview (street-guide.js)
+  // Routes page: Street View preview (street-guide.js)
   'See the road before you ride it. Pick a route, then step along it in Google Street View.': 'Lihat jalannya sebelum digowes. Pilih rute, lalu susuri langkah demi langkah di Google Street View.',
-  'Route Preview': 'Pratinjau Rute',
+  'Street View preview': 'Pratinjau Street View', 'Generated routes': 'Rute yang dibuat',
   'Route': 'Rute',
   'Choose a route…': 'Pilih rute…',
   'Open GPX or FIT file': 'Buka file GPX atau FIT',
