@@ -192,6 +192,7 @@ function _rsPanel() {
         ${o.desc ? `<div class="rs-d">${esc(o.desc)}</div>` : ''}
         <div class="rs-s"><b>${(o.total / 1000).toFixed(0)} km</b> · ${trf('{0} km never ridden', (o.nw / 1000).toFixed(0))}</div>
         <button class="seg-scan" onclick="event.stopPropagation();rsGpx(${i})">${T('Download GPX')}</button>
+        <button class="seg-scan" onclick="event.stopPropagation();rsPreview(${i})">${T('Preview in Street View')}</button>
       </div>`).join('')}</div>`;
 }
 
@@ -223,6 +224,8 @@ async function rsGo() {
     const s = st(); if (s) s.textContent = tr('Could not work out a route right now.');
   }
 }
+
+function rsPreview(i) { const o = _rsOpts && _rsOpts[i]; if (o) streetGuideRoute(o.title || tr('Option') + ' ' + (i + 1), o.pts); }
 
 function rsGpx(i) {
   const o = _rsOpts && _rsOpts[i]; if (!o) return;

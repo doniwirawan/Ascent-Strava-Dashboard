@@ -278,6 +278,7 @@
     <button class="nav-link" onclick="navScrollTo('bestSection',this)">Best Efforts</button>
     <button class="nav-link" onclick="navScrollTo('gearSection',this)">Gear</button>
     <button class="nav-link" onclick="navScrollTo('heatSection',this)">Heatmap</button>
+    <button class="nav-link" onclick="navScrollTo('streetSection',this)">Route Preview</button>
     <button class="nav-link" onclick="navScrollTo('segmentsSection',this)">Segments</button>
     <button class="nav-link" onclick="navScrollTo('gapsSection',this)">Segment Gaps</button>
     <button class="nav-link" onclick="navScrollTo('milestonesSection',this)">Achievements</button>
@@ -450,6 +451,10 @@
     <button class="nav-link" onclick="navScrollTo('heatSection',this)">
       <svg class="nav-icon" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
       Heatmap
+    </button>
+    <button class="nav-link" onclick="navScrollTo('streetSection',this)">
+      <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M9 10h6v5h-1.5v4h-3v-4H9z"/><path d="M6.5 16.5C4 17.200 2.500 18.200 2.500 19.300 2.500 21.300 6.800 22.500 12 22.500s9.500-1.200 9.500-3.200c0-1.100-1.500-2.100-4-2.800"/></svg>
+      Route Preview
     </button>
     <button class="nav-link" id="chaseNavLink" style="display:none" onclick="navScrollTo('chaseSection',this)">
       <svg class="nav-icon" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h7a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h7"/></svg>
@@ -917,6 +922,12 @@
     </div>
   </div>
 
+  <!-- ROUTE PREVIEW — step along a route in Street View (js/street-guide.js) -->
+  <div id="streetSection" style="display:none">
+    <div class="section-title">Route Preview</div>
+    <div id="streetBody"></div>
+  </div>
+
   <!-- CHASE ROUTES (owner only) — loops through never-ridden roads -->
   <div id="chaseSection" style="display:none">
     <div class="section-title">Chase Routes</div>
@@ -1168,6 +1179,7 @@
         <div><dt data-i18n="h.sec.8t">Best Efforts</dt><dd data-i18n="h.sec.8d">Your longest, fastest and biggest-climbing activities, ranked.</dd></div>
         <div><dt data-i18n="h.sec.9t">Gear</dt><dd data-i18n="h.sec.9d">Per-bike and per-shoe totals (distance and rides), pulled from the gear registered on your Strava profile.</dd></div>
         <div><dt data-i18n="h.sec.10t">Heatmap</dt><dd data-i18n="h.sec.10d">An interactive map with every route's GPS trace overlaid, so your most-ridden roads glow brightest.</dd></div>
+        <div><dt data-i18n="h.sec.17t">Route Preview</dt><dd data-i18n="h.sec.17d">Step along any activity, planned route or GPX / FIT file in Google Street View, with the next turn, gradient, climbs and descents.</dd></div>
         <div><dt data-i18n="h.sec.11t">Segments</dt><dd data-i18n="h.sec.11d">Your starred segments with maps, your PR time, KOM/QOM status and VAM on each. Tap the <b>expand</b> button on any segment to open a big, zoomable map with the full route and every detail.</dd></div>
         <div><dt data-i18n="h.sec.12t">Achievements</dt><dd data-i18n="h.sec.12d">Your profile, all-time / this-year / last-4-weeks totals from Strava, badges with progress to their next level, your KOMs and personal records.</dd></div>
         <div><dt data-i18n="h.sec.15t">Photos</dt><dd data-i18n="h.sec.15d">A gallery of photos attached to your activities, opening in a full-screen lightbox.</dd></div>
@@ -1512,6 +1524,7 @@
 <script defer src="js/chase-routes.js"></script>
 <script defer src="js/route-suggest.js"></script>
 <script defer src="js/chase-ai.js"></script>
+<script defer src="js/street-guide.js"></script>
 <script defer src="js/app.js"></script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>

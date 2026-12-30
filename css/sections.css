@@ -1804,3 +1804,43 @@ body.on-coach .fab-group { display: none !important; }
 .tr-jump a:hover { color: var(--text); border-color: var(--border-hover); }
 .tr-anchor { display: block; scroll-margin-top: calc(var(--nav-h) + 60px); }
 html { scroll-behavior: smooth; }
+
+/* ── Route Preview (street-guide.js) ── */
+.sg-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.sg-input { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 10px; font-size: 13px; min-width: 0; }
+.sg-row #sgPick { flex: 1 1 260px; }
+.sg-msg { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.sg-msg:empty { display: none; }
+.sg-msg.err { color: #fca5a5; }
+.sg-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 16px 0 10px; }
+.sg-head b { font-size: 17px; overflow-wrap: anywhere; }
+.sg-head span { font-size: 13px; color: var(--muted); }
+.sg-views { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 10px; }
+.sg-stage, .sg-map { height: min(58vh, 540px); min-height: 280px; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface2); }
+.sg-stage { position: relative; }
+.sg-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.sg-turn { background: var(--surface3); border: 1px solid var(--border); font-size: 15px; font-weight: 700; padding: 10px 14px; border-radius: var(--radius-sm); margin-bottom: 10px; }
+.sg-me svg { display: block; }
+.sg-controls .btn:disabled { opacity: .45; cursor: default; }
+.sg-controls .btn { min-height: 40px; }
+.sg-row .btn:not(.btn-primary) { background: var(--surface2); color: var(--text); border: 1px solid var(--border); text-decoration: none; display: inline-flex; align-items: center; }
+.sg-row .btn:not(.btn-primary):not(:disabled):hover { border-color: var(--orange); }
+.sg-move { min-width: 120px; justify-content: center; }
+.sg-profcard { margin-top: 12px; }
+.sg-prof { display: block; width: 100%; height: 130px; cursor: crosshair; touch-action: none; }
+.sg-stats { margin-top: 12px; }
+.cycling-hero.cyc-grid.sg-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.sg-stats .hero-value { font-variant-numeric: tabular-nums; }
+.sg-spd { display: flex; align-items: center; gap: 5px; }
+.sg-spd input { width: 58px; background: var(--surface3); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 5px; font-size: 12px; }
+.sg-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.sg-list { max-height: 300px; overflow-y: auto; margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.sg-run { display: grid; grid-template-columns: 1.5fr 1fr 1fr .8fr; gap: 8px; text-align: left; font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-2); background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 9px 10px; cursor: pointer; flex-shrink: 0; }
+.sg-run b { color: var(--text); }
+.sg-run:hover, .sg-run.on { border-color: var(--orange); }
+@media (max-width: 860px) {
+  .sg-views { grid-template-columns: minmax(0, 1fr); }
+  .sg-stage { height: min(46vh, 420px); }
+  .sg-map { height: 260px; min-height: 0; }
+  .sg-move { flex: 1 1 40%; }
+}

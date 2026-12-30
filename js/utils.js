@@ -203,7 +203,7 @@ function chartOpts(unit='', legend=false) {
 
 const _ALL_SECTIONS=['statRow','cyclingSection','runningSection','walkSection','swimSection','otherSection','trendsSection','actSection','calSection',
   'eddySection','trainingSection','planSection','powerSection','sleepSection','bestSection','gearSection','heatSection',
-  'segmentsSection','gapsSection','milestonesSection','photosSection','fixSection','coachSection','settingsSection','helpSection','dataSection','cyclingBuysSection','chaseSection'];
+  'segmentsSection','gapsSection','milestonesSection','photosSection','fixSection','coachSection','settingsSection','helpSection','dataSection','cyclingBuysSection','chaseSection','streetSection'];
 
 // True while the Overview (statRow) is the section on screen. Overview-only
 // cards that fill asynchronously must check this before unhiding themselves —
@@ -246,6 +246,7 @@ function navScrollTo(id, btn) {
   if(btn) btn.classList.add('active');
   // Lazy-init heatmap when first shown
   if(id==='chaseSection' && typeof renderChase==='function') renderChase();
+  if(id==='streetSection' && typeof renderStreetGuide==='function') renderStreetGuide();
   if(id==='heatSection'){
     if(!leafletMapInst) renderHeatmap();
     else setTimeout(()=>{try{leafletMapInst.invalidateSize();}catch{}},80);

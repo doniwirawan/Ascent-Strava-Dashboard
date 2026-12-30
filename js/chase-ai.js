@@ -427,6 +427,7 @@ function chaseAiShow(i, list) {
       <div class="cai-head-act">
         <div class="cai-seg small">${[['uniform', 'Uniform'], ['highlight', 'Highlight new roads']].map(([id, n]) =>
           `<button type="button" class="${_caiLine === id ? 'on' : ''}" onclick="chaseAiLine('${id}')">${tr(n)}</button>`).join('')}</div>
+        <button class="btn cai-gpx" onclick="chaseAiPreview()">${tr('Preview in Street View')}</button>
         <button class="btn cai-gpx" onclick="chaseAiGpx()">⬇ GPX</button>
       </div>
     </div>
@@ -480,6 +481,8 @@ function _caiDrawProfile(ev) {
   c.beginPath(); ev.e.forEach((e, k) => k ? c.lineTo(X(ev.d[k]), Y(e)) : c.moveTo(X(ev.d[k]), Y(e)));
   c.strokeStyle = '#fc4c02'; c.lineWidth = 2; c.stroke();
 }
+
+function chaseAiPreview() { const o = _caiSaved()[_caiPick]; if (o) streetGuideRoute(o.title, o.pts, 'chase:' + o.at); }
 
 function chaseAiGpx() {
   const o = _caiSaved()[_caiPick]; if (!o) return;

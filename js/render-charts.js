@@ -937,7 +937,8 @@ function openActivityModal(ref){
       <button class="btn actd-stats-btn" type="button" onclick="aiStatsCaption('${a.id}')">Stats title &amp; description</button>
       <button class="btn actd-stats-btn" type="button" onclick="openStatsImage('${a.id}')">Stats image</button>`;
         const rest = `${typeof openSocialPost==='function' ? `<button class="btn actd-ai-btn" type="button" onclick="openSocialPost('${a.id}')">📣 ${tr('Social post')}</button>` : ''}
-      ${hasRoute && typeof openVideo3d==='function' ? `<button class="btn actd-stats-btn" type="button" onclick="openVideo3d('${a.id}')">🎬 ${tr('3D video')}</button>` : ''}`;
+      ${hasRoute && typeof openVideo3d==='function' ? `<button class="btn actd-stats-btn" type="button" onclick="openVideo3d('${a.id}')">🎬 ${tr('3D video')}</button>` : ''}
+      ${hasRoute && !isVirtual(a) && typeof streetGuideActivity==='function' ? `<button class="btn actd-stats-btn" type="button" onclick="streetGuideActivity('${a.id}')">🧍 ${tr('Street View')}</button>` : ''}`;
         return owner
           ? `${rest}
       <button class="btn actd-stats-btn" type="button" onclick="this.nextElementSibling.hidden=false;this.remove()">⋯ ${tr('More options')}</button>

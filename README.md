@@ -45,6 +45,7 @@ A personal Strava activity dashboard with an Instagram/TikTok-style story card g
 - Connect your Strava account via OAuth
 - **AI Coach** — chat with an AI that analyses your training history for trends, advice and activity captions; pick your own provider (key saved on your device only)
 - **Route Builder** — generate a brand-new road loop of your chosen distance (sport, start area, elevation preference) and download it as a GPX; powered by OpenRouteService, with optional AI naming
+- **Route Preview** — step along any activity, planned route or GPX / FIT file in Google Street View, with the next turn, gradient, climbs and descents (route maths from [GPX Street Guide](https://github.com/AzZL-uX/gpx-street-guide), MIT)
 - View stats: total distance, elevation, moving time, speed, heart rate (with training-zone labels), and more
 - Heart-rate zones from your Strava profile (or estimated from your max HR), plus FTP estimation when Strava has no power data
 - Activity list, bubble chart, Eddington number, weekly/monthly charts, calendar heatmap
