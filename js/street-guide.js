@@ -8,6 +8,11 @@
    Guide (github.com/AzZL-uX/gpx-street-guide, MIT, Copyright (c) 2026 AzZL-uX).
    Full notice: licenses/gpx-street-guide.txt.
 
+   With a Google Maps key (GOOGLE_MAPS_KEY at build time) the owner gets Google's
+   JavaScript Street View, which reports where its own arrows lead, so the map,
+   profile and numbers follow them. Everyone else, or a key that fails, gets the
+   key-free embed, which can't report that.
+
    Privacy: a file is read here and never uploaded. The spot being viewed goes to
    Google; a route with no elevation of its own sends up to 300 points along it to
    Open-Meteo. Street View uses Google's key-free embed, whose address format is
@@ -15,6 +20,7 @@
 const SG_STEPS = [10, 25, 50, 100, 250, 500, 1000, 5000];
 const SG_RAD = Math.PI / 180;
 let _sg = { R: null, at: 0, name: '', src: '', spd: 0, step: 50, approx: false, msg: '', err: false };
+const SG_NEW = '#fc4c02', SG_KNOWN = '#38bdf8';
 let _sgMap = null, _sgLines = null, _sgSeq = 0, _sgTimer = 0;
 try { const s = +localStorage.getItem('sg_step'); if (SG_STEPS.includes(s)) _sg.step = s; } catch {}
 
@@ -90,6 +96,33 @@ function sgRuns(R, s) {
     if (e <= el) { lo = hi = d; el = eh = e; }
   }
   end();
+  return out;
+}
+// where on the route a spot is: near `at` first, so a loop or an out-and-back doesn't jump
+// to its other pass, else anywhere. null = more than 60 m off it
+function sgNearest(R, q, at) {
+  const kx = Math.cos(q[0] * SG_RAD), find = (from, to) => {
+    let best = { d: 0, off: Infinity };
+    for (let i = 1; i < R.P.length; i++) {
+      if (R.C[i] < from || R.C[i - 1] > to) continue;
+      const a = R.P[i - 1], b = R.P[i], bx = (b[1] - a[1]) * kx, by = b[0] - a[0], L = bx * bx + by * by;
+      const t = L ? Math.max(0, Math.min(1, ((q[1] - a[1]) * kx * bx + (q[0] - a[0]) * by) / L)) : 0;
+      const off = sgDist([a[0] + t * by, a[1] + t * (b[1] - a[1])], q);
+      if (off < best.off) best = { d: R.C[i - 1] + t * (R.C[i] - R.C[i - 1]), off };
+    }
+    return best;
+  };
+  let b = find(at - 300, at + 300);
+  if (b.off > 30) { const all = find(0, R.T); if (all.off < b.off) b = all; }
+  return b.off <= 60 ? b.d : null;
+}
+// the route in stretches of never-ridden (nw) and known road: share(p, q) = part of p→q ridden
+// before. New bits under 150 m between known ones are a simplified track cutting a bend.
+function sgStretches(R, share) {
+  const out = [], add = (a, b, nw) => { const l = out[out.length - 1]; if (l && l.nw === nw) l.b = b; else out.push({ a, b, nw }); };
+  for (let i = 1; i < R.P.length; i++) add(R.C[i - 1], R.C[i], share(R.P[i - 1], R.P[i]) < 0.5);
+  const fixed = out.map((s, i) => ({ ...s, nw: s.nw && !(i && i < out.length - 1 && s.b - s.a < 150) }));
+  out.length = 0; fixed.forEach(s => add(s.a, s.b, s.nw));
   return out;
 }
 const sgNextTurn = (R, at) => R.turns.find(t => t.d > at + 15) || null;
@@ -191,6 +224,7 @@ async function _sgLoad(src, name, get) {
       if (R2 && R2.E) { R = R2; approx = true; }
     }
     if (seq !== _sgSeq) return;
+    R.parts = src.startsWith('act:') ? null : _sgParts(R);        // a ridden activity has no new road
     Object.assign(_sg, { R, approx, spd: got.spd || _sgUsualSpeed(), msg: '' });
     track('route_preview', { source: src.split(':')[0] });
   } catch (e) {
@@ -208,6 +242,14 @@ function _sgUsualSpeed() {
   return v.length ? v[v.length >> 1] : 20 / 3.6;
 }
 const _sgActs = () => (typeof acts !== 'undefined' ? acts : []).filter(a => a.id && a.map && a.map.summary_polyline && !isVirtual(a));
+
+let _sgCov = null, _sgCovKey = '';
+function _sgParts(R) {
+  const list = _sgActs(); if (!list.length || typeof rideCoverage !== 'function') return null;
+  const k = list.length + ':' + list[0].id;
+  if (_sgCovKey !== k) { _sgCov = rideCoverage(list.map(a => decodePolyline(a.map.summary_polyline))); _sgCovKey = k; }
+  return sgStretches(R, _sgCov.riddenShare);
+}
 
 function _sgOpenAct(id) {
   const a = _sgActs().find(x => String(x.id) === String(id)); if (!a) return;
@@ -275,6 +317,7 @@ function _sgRender() {
       <div class="sg-stage" id="sgStage"></div>
       <div class="sg-map" id="sgMap"></div>
     </div>
+    ${R.parts ? `<div class="sg-legend">${[[true, 'Never ridden'], [false, 'Ridden before']].map(([nw, n]) => `<span><i style="background:${nw ? SG_NEW : SG_KNOWN}"></i>${tr(n)} · ${fmtD(R.parts.reduce((s, p) => s + (p.nw === nw ? p.b - p.a : 0), 0))}</span>`).join('')}</div>` : ''}
     <div class="sg-row sg-controls">
       <button type="button" class="btn sg-move" id="sgBack">◀ ${tr('Back')}</button>
       <button type="button" class="btn btn-primary sg-move" id="sgFwd">${tr('Forward')} ▶</button>
@@ -336,10 +379,58 @@ function _sgMove(d) {
   clearTimeout(_sgTimer); _sgTimer = setTimeout(_sgLook, 250);   // quick taps load only the last spot
 }
 
+/* Google's own Street View (needs a key, owner only so visitors can't use up its quota).
+   One panorama object is kept for the whole visit and moved around: each new one is billed. */
+let _sgPano = null, _sgPanoEl = null, _sgSvc = null, _sgApi = 0, _sgAuto = null, _sgAsk = 0;   // _sgApi: 0 not loaded, 1 loading, 2 ready, -1 failed
+const _sgWantApi = () => _sgApi >= 0 && !!CONFIG.googleMapsKey && !CONFIG.googleMapsKey.startsWith('__') && typeof _slpIsOwner === 'function' && _slpIsOwner();
+function _sgLoadApi() {
+  if (_sgApi) return;
+  _sgApi = 1;
+  const fail = () => { if (_sgApi < 0) return; _sgApi = -1; if (_sgPanoEl) _sgPanoEl.remove(); if (_sgVisible()) _sgLook(); };
+  window.gm_authFailure = fail;                                   // Google calls this for a bad, blocked or unbilled key
+  window._sgApiReady = () => { if (_sgApi === 1) { _sgApi = 2; if (_sgVisible()) _sgLook(); } };
+  const s = document.createElement('script');
+  s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(CONFIG.googleMapsKey) + '&loading=async&callback=_sgApiReady'; s.onerror = fail;
+  document.head.appendChild(s);
+}
+function _sgPanoLook(stage) {
+  const R = _sg.R, p = sgPos(R, _sg.at), pov = { heading: sgHeading(R, _sg.at), pitch: 0 }, ask = ++_sgAsk;
+  if (!_sgPano) {
+    _sgPanoEl = document.createElement('div'); _sgPanoEl.className = 'sg-pano';
+    _sgSvc = new google.maps.StreetViewService();
+  }
+  if (_sgPanoEl.parentNode !== stage) { stage.querySelectorAll('iframe').forEach(x => x.remove()); stage.prepend(_sgPanoEl); }
+  const none = on => { let n = stage.querySelector('.sg-none'); if (on && !n) { n = document.createElement('div'); n.className = 'sg-none'; stage.append(n); } if (n) { n.hidden = !on; n.textContent = tr('Google has no Street View photos here. Step on.'); } };
+  _sgSvc.getPanorama({ location: { lat: p[0], lng: p[1] }, radius: 50, sources: ['outdoor'], preference: 'nearest' }).then(({ data }) => {
+    if (ask !== _sgAsk || _sgApi < 0) return;
+    none(false); _sgAuto = data.location.pano;
+    if (_sgPano) { _sgPano.setPano(_sgAuto); _sgPano.setPov(pov); return; }
+    _sgPano = new google.maps.StreetViewPanorama(_sgPanoEl, { pano: _sgAuto, pov, zoom: 0, addressControl: true, motionTracking: false });
+    let t = 0;                                                    // pano and position change one after the other: read them together
+    const moved = () => { clearTimeout(t); t = setTimeout(_sgPanoMoved, 0); };
+    _sgPano.addListener('pano_changed', moved); _sgPano.addListener('position_changed', moved);
+    _sgPano.addListener('pov_changed', () => _sgTurnMarker(_sgPano.getPov().heading));
+  }).catch(() => { if (ask === _sgAsk && _sgApi > 0) none(true); });
+}
+// Google's arrows were used: bring the map, profile and numbers along
+function _sgPanoMoved() {
+  const R = _sg.R, ll = _sgPano.getPosition(); if (!R || !ll || !_sgVisible() || !_sg$('sgTurn')) return;
+  if (_sgPano.getPano() === _sgAuto) return;                      // our own move, already shown
+  _sgAuto = null; _sgAsk++; clearTimeout(_sgTimer);
+  const p = [ll.lat(), ll.lng()], d = sgNearest(R, p, _sg.at);
+  if (d !== null) { _sg.at = d; _sgInfo(); }
+  else _sg$('sgTurn').textContent = tr('Off the route. Forward or Back returns to it.');
+  if (_sgMap) { _sgLines.me.setLatLng(p); if (!_sgMap.getBounds().pad(-0.1).contains(p)) _sgMap.panTo(p, { animate: !REDUCED_MOTION }); }
+  _sg$('sgOpen').href = sgMapsUrl(p, _sgPano.getPov().heading);
+  _sgTurnMarker(_sgPano.getPov().heading);
+}
+function _sgTurnMarker(h) { const el = _sgMap && _sgLines.me.getElement(), svg = el && el.firstElementChild; if (svg) svg.style.transform = `rotate(${h}deg)`; }
+
 // A fresh iframe per spot: changing src would add a browser-history entry each step.
 // The old view stays until the new one has loaded.
 function _sgLook() {
   const stage = _sg$('sgStage'), R = _sg.R; if (!stage || !R) return;
+  if (_sgWantApi()) { if (_sgApi === 2) _sgPanoLook(stage); else _sgLoadApi(); return; }
   const f = document.createElement('iframe');
   f.title = tr('Street View'); f.allowFullscreen = true; f.className = 'sg-new';
   f.onload = () => { if (!f.isConnected) return; f.className = ''; stage.querySelectorAll('iframe').forEach(x => { if (x !== f) x.remove(); }); };
@@ -353,8 +444,12 @@ function _sgBuildMap() {
   const R = _sg.R, step = Math.max(1, Math.ceil(R.P.length / 4000)), line = R.P.filter((_, i) => i % step === 0 || i === R.P.length - 1).map(p => [p[0], p[1]]);
   _sgMap = L.map('sgMap', { zoomControl: true, scrollWheelZoom: true, preferCanvas: true });
   addBasemap(_sgMap, { switcher: true, names: true }); mapPointMenu(_sgMap);
-  const all = L.polyline(line, { color: '#8ab4a0', weight: 4, opacity: .95 }).addTo(_sgMap);
-  const done = L.polyline([], { color: '#fc4c02', weight: 5, opacity: 1, interactive: false }).addTo(_sgMap);
+  const all = L.polyline(line, { color: '#000', weight: 8, opacity: .55 }).addTo(_sgMap);
+  (R.parts || [{ a: 0, b: R.T, nw: true }]).forEach(s => {
+    const mid = R.P.filter((_, i) => R.C[i] > s.a && R.C[i] < s.b), k = Math.max(1, Math.ceil(mid.length / 4000));
+    L.polyline([sgPos(R, s.a), ...mid.filter((_, i) => i % k === 0).map(p => [p[0], p[1]]), sgPos(R, s.b)], { color: s.nw ? SG_NEW : SG_KNOWN, weight: 5, opacity: 1, interactive: false }).addTo(_sgMap);
+  });
+  const done = L.polyline([], { color: '#000', weight: 5, opacity: .5, interactive: false }).addTo(_sgMap);   // the part behind you is dimmed
   const dot = (p, c) => L.circleMarker(p, { radius: 6, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(_sgMap);
   dot(line[line.length - 1], '#ef4444'); dot(line[0], '#22c55e');
   const me = L.marker(line[0], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'sg-me', iconSize: [30, 30], iconAnchor: [15, 15],
@@ -391,8 +486,7 @@ function _sgInfo() {
   if (_sgMap) {
     const n = R.C.findIndex(c => c > at), k = n < 0 ? R.P.length : n, s = Math.max(1, Math.ceil(k / 4000));
     const line = []; for (let i = 0; i < k; i += s) line.push([R.P[i][0], R.P[i][1]]);
-    _sgLines.done.setLatLngs([...line, p]); _sgLines.me.setLatLng(p);
-    const el = _sgLines.me.getElement(), svg = el && el.firstElementChild; if (svg) svg.style.transform = `rotate(${h}deg)`;
+    _sgLines.done.setLatLngs([...line, p]); _sgLines.me.setLatLng(p); _sgTurnMarker(h);
   }
   const cv = _sg$('sgProf'); cv.setAttribute('aria-valuenow', Math.round(at)); cv.setAttribute('aria-valuetext', kmVal(at).toFixed(1) + ' ' + distUnit());
   _sgProfile();

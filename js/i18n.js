@@ -1418,6 +1418,7 @@ const TR_ID = {
   // Routes page: Street View preview (street-guide.js)
   'See the road before you ride it. Pick a route, then step along it in Google Street View.': 'Lihat jalannya sebelum digowes. Pilih rute, lalu susuri langkah demi langkah di Google Street View.',
   'Street View preview': 'Pratinjau Street View', 'Generated routes': 'Rute yang dibuat',
+  'Google has no Street View photos here. Step on.': 'Google tidak punya foto Street View di sini. Maju lagi.', 'Off the route. Forward or Back returns to it.': 'Di luar rute. Maju atau Mundur untuk kembali.', 'Ridden before': 'Pernah dilewati',
   'Route': 'Rute',
   'Choose a route…': 'Pilih rute…',
   'Open GPX or FIT file': 'Buka file GPX atau FIT',

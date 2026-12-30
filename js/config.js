@@ -2,6 +2,7 @@ const CONFIG = {
   clientId:     '__STRAVA_CLIENT_ID__', // public; used to build the authorize URL
   // clientSecret is intentionally NOT shipped to the browser — the token
   // exchange/refresh happens server-side in /api/strava-token
+  googleMapsKey: '__GOOGLE_MAPS_KEY__', // optional, public (restrict it to this site): Street View that syncs with the route map
   accessToken:  localStorage.getItem('strava_access_token')  || '',
   refreshToken: localStorage.getItem('strava_refresh_token') || ''
 };

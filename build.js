@@ -6,6 +6,7 @@ const ID           = (process.env.STRAVA_CLIENT_ID     || '').replace(/\n/g, '')
 const SECRET       = (process.env.STRAVA_CLIENT_SECRET || '').replace(/\n/g, '').trim();
 const SUPA_URL     = (process.env.SUPABASE_URL          || '').replace(/\n/g, '').trim();
 const SUPA_KEY     = (process.env.SUPABASE_ANON_KEY     || '').replace(/\n/g, '').trim();
+const GMAPS_KEY    = (process.env.GOOGLE_MAPS_KEY       || '').replace(/\n/g, '').trim();
 
 // changes every build → busts the browser HTTP cache for js/ and css/ assets
 const BUILD = Date.now().toString(36);
@@ -58,6 +59,7 @@ function copyDir(src, dest) {
       content = content.replace(/__STRAVA_CLIENT_ID__/g,     ID);
       content = content.replace(/__SUPABASE_URL__/g,         SUPA_URL);
       content = content.replace(/__SUPABASE_KEY__/g,         SUPA_KEY);
+      content = content.replace(/__GOOGLE_MAPS_KEY__/g,      GMAPS_KEY);
       fs.writeFileSync(destFile, content);
     } else {
       fs.copyFileSync(srcFile, destFile);

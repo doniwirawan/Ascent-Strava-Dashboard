@@ -65,3 +65,17 @@ test('Google addresses: heading in range for each format', () => {
   assert.match(call('sgEmbedUrl([-8.5, 115.2], 359.7)'), /!1d-8\.500000!2d115\.200000!3f0!/);
   assert.match(call('sgMapsUrl([-8.5, 115.2], 270)'), /heading=-90&/);
 });
+
+test('sgNearest stays on the pass you are on, and says when you left the route', () => {
+  const out = Array.from({ length: 101 }, (_, i) => [i * 20 * M, 0]), R = ctx.sgPrepare([...out, ...out.slice(0, -1).reverse()]);   // out and back
+  near(ctx.sgNearest(R, [500 * M, 5 * M], 480), 500, 2);
+  near(ctx.sgNearest(R, [500 * M, 5 * M], 3480), 3500, 2);
+  near(ctx.sgNearest(R, [1500 * M, 0], 100), 1500, 2);            // far jump: found anywhere on the route
+  assert.equal(ctx.sgNearest(R, [500 * M, 100 * M], 500), null);
+});
+
+test('sgStretches splits new from known road and ignores short new bits', () => {
+  const R = ctx.sgPrepare(Array.from({ length: 101 }, (_, i) => [i * 20 * M, 0])), d = p => p[0] / M;
+  const S = ctx.sgStretches(R, p => (d(p) > 390 && d(p) < 490) || d(p) > 990 ? 0 : 1);
+  assert.equal(S.length, 2); assert.equal(S[0].nw, false); near(S[0].b, 1000, 1); assert.equal(S[1].nw, true); near(S[1].b, 2000, 1);
+});

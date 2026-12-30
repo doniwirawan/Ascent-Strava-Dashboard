@@ -458,8 +458,9 @@ function mapPointMenu(map) {
 
 /* Add the basemap to a Leaflet map. Pass {switcher:true} to also attach the
    Dark/Satellite/Terrain/Relief layer control; the pick is remembered across
-   visits. {names:true} turns street names on by itself in the views that have none
-   (Satellite, Relief) and leaves the remembered names setting alone. Any other
+   visits. {names:true} turns names on by itself in the views that have none
+   (Satellite, Relief): towns always, streets from zoom 16, because further out that
+   layer also paints every road as a thick white line. It leaves the remembered names setting alone. Any other
    option is merged into the tileLayer. */
 function addBasemap(map, extra) {
   extra = extra || {};
@@ -484,7 +485,7 @@ function addBasemap(map, extra) {
   applyInvert(start);
   map._bmView = start;                    // PNG export renders the view on screen
   // grey: Esri draws the roads peach/yellow, which read like the heatmap's own colours
-  const labels = L.layerGroup(BASEMAP_LABELS.map(u => L.tileLayer(u, { maxZoom: 19, className: 'map-labels-tiles', attribution: 'Labels &copy; Esri' })));
+  const labels = L.layerGroup(BASEMAP_LABELS.map((u, i) => L.tileLayer(u, { maxZoom: 19, minZoom: names && i === 0 ? 16 : 0, className: 'map-labels-tiles', attribution: 'Labels &copy; Esri' })));
   let labelsOn = false; try { labelsOn = localStorage.getItem('map_labels') === '1'; } catch {}
   const nameless = v => v.id === 'sat' || v.id === 'relief';
   if (names ? nameless(start) : labelsOn) labels.addTo(map);

@@ -27,6 +27,7 @@ STRAVA_CLIENT_SECRET=
 SUPABASE_URL=
 SUPABASE_ANON_KEY=
 ```
+Optional: `GOOGLE_MAPS_KEY` (Maps JavaScript API, restricted to the site's domain) makes Street View on the Routes page follow Google's own arrows, for the owner. Without it the key-free embed is used.
 
 ## Project structure
 
