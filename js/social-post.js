@@ -227,6 +227,7 @@ async function _spGenerate(a, lang, o) {
     + 'If "my_notes" is present it is what I told you about the day. Build the story around it. '
     + 'If "furthest_place"/"furthest_landmark" is present it is where I rode/ran to. Name it. NEVER mention, guess or hint at where I started or where I live. '
     + 'If "bike" is present it is the kind of bike (never a brand). Watts are only real if watts_source is "power meter"; otherwise never mention watts. Weather is a rough estimate. Mention it lightly or not at all. '
+    + FESTIVE_RULE
     + '\n\nReturn ONLY a JSON object (no code fences, no comments): {"caption": string, "slides": [exactly ' + n + ' objects]}. '
     + 'Each slide: {"type": one of "cover"|"stats"|"progress"|"story"|"photo"|"summary", "title": string, "text": string, "stats": [keys], "hero": key, "badge": string} ("hero"/"badge" only on the cover). '
     + 'Slide 1 is "cover"it decides whether people stop scrolling and swipe, so make it strong: '

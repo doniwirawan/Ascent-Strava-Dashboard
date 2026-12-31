@@ -51,6 +51,7 @@ const BALI_LANDMARKS = [
   { n: 'Pura Goa Lawah', lat: -8.55153, lng: 115.46897, r: 600 },
   // Karangasem
   { n: 'Pura Besakih', lat: -8.37536, lng: 115.45071, r: 900 },
+  { n: 'Perbatasan Klungkung Karangasem', lat: -8.55024, lng: 115.48100, r: 500 }, // the statue lookout on the regency border
   { n: 'Bukit Jambul', lat: -8.47740, lng: 115.46930, r: 900 },
   { n: 'Pura Lempuyang', lat: -8.39519, lng: 115.64806, r: 800 },
   { n: 'Taman Tirta Gangga', lat: -8.41132, lng: 115.58805, r: 600 },

@@ -38,6 +38,7 @@ build.js            — injects .env.local secrets into dist/
 js/
   config.js         — injected at build time (client ID, Supabase keys)
   utils.js          — shared helpers: decodePolyline, kmh, fmtD, fmtT, fmtDt, isRide, setStatus
+  festive.js        — festive days for AI captions (Bali, Indonesia, international), shared with api/strava-webhook.js; moon-based dates are a table to 2030
   auth.js           — Strava OAuth + token refresh
   app.js            — bootstrap, nav events, loadData(), hamburger menu
   render-overview.js — Overview section: stat cards, heatmap (Leaflet)
